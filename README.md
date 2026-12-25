@@ -17,7 +17,7 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: "my usual" finds past orders, most ordered first |
 | G3 Live order tracking | Done, with server-sent events, in the chat and on the Orders page |
-| Bonus: voice and Hinglish | Speak to Genie and it reads replies aloud, using the browser's own speech features (no key needed; Firefox can only read aloud). Genie is told to reply in the user's language |
+| Bonus: voice and Hinglish | Speak to Genie and it reads replies aloud. Listening uses the browser (not in Firefox). The voice comes from Sarvam if `SARVAM_API_KEY` is set, and otherwise from the browser. Genie is told to reply in the user's language |
 | Extras | Group cart solver, attack lab at `/trust`, order replay at `/replay/{order_id}` |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and its trade-offs.

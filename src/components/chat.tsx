@@ -6,7 +6,7 @@ import { dietName, itemCount, itemList, plain, rupees, type Cart, type Order, ty
 import { DishArt, Icon } from "./dish";
 import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
 import { STAGES } from "./orders";
-import { canSpeak, speak, spokenReply, stopSpeaking } from "./speech";
+import { allowSound, speak, spokenReply, stopSpeaking } from "./speech";
 import { VoiceButton } from "./voice";
 
 const SUGGESTIONS = ["Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Dinner for 4 under ₹800", "Order me something nice"];
@@ -188,12 +188,13 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
   const wasBusy = useRef(false);
   useEffect(() => {
     const last = messages.at(-1);
-    if (wasBusy.current && !busy && aloud && !problem && last?.role === "assistant") speak(spokenReply(last));
+    if (wasBusy.current && !busy && aloud && !problem && last?.role === "assistant") void speak(spokenReply(last));
     wasBusy.current = busy;
   }, [busy, aloud, problem, messages]);
   useEffect(() => stopSpeaking, []);
   function toggleVoice() {
     stopSpeaking();
+    if (!aloud) allowSound();
     setAloud(!aloud);
   }
 
@@ -229,8 +230,8 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
       <div className="chat-top">
         <h2>Ask Genie</h2>
         <span>
-          {canSpeak() && <button className={`speaker ${aloud ? "on" : ""}`} aria-pressed={aloud} onClick={toggleVoice}>
-            <Icon name="sound" size={22} />Read aloud</button>}
+          <button className={`speaker ${aloud ? "on" : ""}`} aria-pressed={aloud} onClick={toggleVoice}>
+            <Icon name="sound" size={22} />Read aloud</button>
           {messages.length > 0 && <button className="link" onClick={onNew}>New chat</button>}
         </span>
       </div>
@@ -252,7 +253,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
       <form className="composer" onSubmit={submit}>
         <input aria-label="Message Genie" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000}
           placeholder={messages.length ? "Something less spicy" : "Spicy veg dinner under ₹300"} />
-        <VoiceButton onStart={() => { stopSpeaking(); setAloud(true); }} onText={setDraft} onProblem={setVoiceProblem} />
+        <VoiceButton onStart={() => { stopSpeaking(); allowSound(); setAloud(true); }} onText={setDraft} onProblem={setVoiceProblem} />
         <button aria-label="Send" disabled={busy || !draft.trim()}><Icon name="send" size={24} /></button>
       </form>
     </aside>

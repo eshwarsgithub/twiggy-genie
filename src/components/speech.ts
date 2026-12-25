@@ -21,13 +21,64 @@ export function spokenReply(message: UIMessage) {
   return inWords(preview ? `The total is ₹${preview.order.total}. ${words}` : words);
 }
 
-export const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window;
-export const stopSpeaking = () => { if (canSpeak()) window.speechSynthesis.cancel(); };
+/** Long replies are cut after a whole sentence, so that listening does not take forever. */
+export function shorten(text: string, limit = 400) {
+  if (text.length <= limit) return text;
+  const start = text.slice(0, limit);
+  const end = Math.max(...[...start.matchAll(/[.!?।](?=\s)/g)].map((m) => m.index + 1), 0);
+  return end > 0 ? start.slice(0, end) : start.slice(0, start.lastIndexOf(" "));
+}
 
-export function speak(text: string) {
-  if (!canSpeak() || !text) return;
-  stopSpeaking();
+/** A moment of silence. Phones only allow sound that began with a tap, so it is played on that tap. */
+const SILENCE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==";
+let player: HTMLAudioElement | undefined;
+let current: AbortController | undefined;
+let natural = true;
+
+/** Call this when the user turns the voice on. */
+export function allowSound() {
+  player ??= new Audio();
+  player.src = SILENCE;
+  player.play().catch(() => {});
+}
+
+export function stopSpeaking() {
+  current?.abort();
+  player?.pause();
+  if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+}
+
+async function speakNaturally(text: string, signal: AbortSignal) {
+  const response = await fetch("/api/speech", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal,
+  });
+  if (response.status === 503) natural = false; // No key on the server: do not ask again.
+  if (!response.ok) throw new Error("No natural voice");
+  const url = URL.createObjectURL(await response.blob());
+  if (signal.aborted) return URL.revokeObjectURL(url);
+  player ??= new Audio();
+  player.onended = () => URL.revokeObjectURL(url);
+  player.src = url;
+  await player.play();
+}
+
+function speakWithBrowser(text: string) {
+  if (!window.speechSynthesis) return;
   const speech = new SpeechSynthesisUtterance(text);
   speech.lang = /\p{Script=Devanagari}/u.test(text) ? "hi-IN" : "en-IN";
   window.speechSynthesis.speak(speech);
+}
+
+/** Uses the natural voice, or the browser's own voice if that fails for any reason. */
+export async function speak(reply: string) {
+  stopSpeaking();
+  const text = shorten(reply);
+  if (!text) return;
+  const { signal } = (current = new AbortController());
+  if (natural) {
+    try {
+      return await speakNaturally(text, signal);
+    } catch { /* The browser's voice takes over below. */ }
+  }
+  if (!signal.aborted) speakWithBrowser(text);
 }

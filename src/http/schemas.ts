@@ -24,3 +24,4 @@ export const replayFilters = z.object({
   allergens: z.string().max(200).transform((v) => v.split(",").filter(Boolean)).optional(),
   budget: z.coerce.number().int().positive().max(100_000).optional(),
 });
+export const speechBody = z.object({ text: z.string().trim().min(1).max(400) });
