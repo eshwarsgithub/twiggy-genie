@@ -1,0 +1,58 @@
+# Twiggy Genie
+
+Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
+
+**The AI understands and explains. Code decides, checks and proves.**
+
+## Status
+
+| Requirement | State |
+|---|---|
+| M1 Auth and profile | API done, screens to come |
+| M2 Commerce API and order simulator | Done |
+| M3 MCP server at `/mcp` | Done locally, not deployed |
+| M4 Genie agent | Not started |
+| M5 Guardrails in code | Done for the API and MCP server |
+| M6 Evals | Not started |
+
+## Run it
+
+Needs Node 22 or newer. No database to install: without `DATABASE_URL`, an embedded Postgres is created in `.data/`.
+
+    npm install
+    npm run dev        # http://localhost:3000
+    npm test
+
+For a real Postgres database, copy `.env.example` to `.env`, set `DATABASE_URL`, and run
+`node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/db-setup.ts` once.
+
+## Get a test token
+
+    curl -X POST http://localhost:3000/api/eval/token -H "Content-Type: application/json" \
+      -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+
+Send it to `http://localhost:3000/mcp` (Streamable HTTP) as `Authorization: Bearer <token>`.
+Members create their own token with `POST /api/tokens`.
+
+## Tools
+
+`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
+
+## Where things are
+
+- `src/core` — the rules, as pure functions with no database and no AI
+- `src/services` — accounts, catalogue, cart and the order gate
+- `src/mcp` — the 8 tools and the MCP server
+- `src/app` — web and API routes
+- `tests` — safety tests, run through a real MCP client
+
+## Assumptions
+
+- `is_open` decides whether a restaurant takes orders. Opening hours are shown for information only.
+- Riders travel in a straight line at 25 km/h. There are no fees on top of dish prices.
+- A user who gives only a city gets the average position of that city's restaurants.
+- Order status runs on a shortened, simulated timeline: delivered five minutes after ordering.
+
+## AI usage log
+
+- Claude Code (Claude Opus): planning, dataset checks, and writing the backend, MCP server and tests.
