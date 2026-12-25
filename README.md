@@ -8,12 +8,29 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 
 | Requirement | State |
 |---|---|
-| M1 Auth and profile | Done. One-click demo, sign-up and log-in work; the screen for editing a profile is to come |
+| M1 Auth and profile | Done |
 | M2 Commerce API and order simulator | Done |
 | M3 MCP server at `/mcp` | Done locally, not deployed |
-| M4 Genie agent | Built and tested with a scripted model. Not yet tried with a live model; plain screens for now |
+| M4 Genie agent | Built and tested with a scripted model. Not yet tried with a live model |
 | M5 Guardrails in code | Done for the API, MCP server and Genie |
-| M6 Evals | Not started |
+| M6 Evals | Script ready with 50 cases. No results yet, because it has not run with a live model |
+| G1 Streaming and tool trace | Done |
+| G2 Preference memory | Done: "my usual" finds past orders, most ordered first |
+| G3 Live order tracking | Done, with server-sent events |
+| Extras | Group cart solver, attack lab at `/trust`, order replay at `/replay/{order_id}` |
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and its trade-offs.
+
+## Test logins
+
+The password for all three is `twiggy-demo-2026`. They are shared, so another visitor may have changed their diet or allergies.
+For a clean account, use the one-click demo or a test token.
+
+| Email | Profile |
+|---|---|
+| `asha@twiggy.test` | Veg, peanut allergy, Bengaluru |
+| `jinesh@twiggy.test` | Jain, Mumbai |
+| `ravi@twiggy.test` | Non-veg, shellfish allergy, Chennai |
 
 ## Run it
 
@@ -58,6 +75,22 @@ Members create their own token with `POST /api/tokens`.
 - The server keeps the chat history. The browser sends only the new message, so nobody can fake a preview or a yes.
 - The app shows order results from the server's answer, not from what the model says happened.
 
+## Evals
+
+    npm run evals                          # all 50 cases
+    npm run evals -- --only sample-1       # cases whose id starts with this
+    npm run evals -- --resume              # continue, for example after a rate limit
+
+Each case is a full conversation with the real agent, MCP server and an embedded database. It uses all 40 sample intents from
+the dataset and 10 of our own that need several messages. It reports task success, broken rules, average tool calls,
+latency and cost, and writes `evals/RESULTS.md`.
+
+The scorer reads the raw dataset and does not reuse the app's rules, so a bug in the rules cannot hide itself.
+11 sample intents cannot be met by any safe, open restaurant in their city, such as soy-free Chinese food.
+They pass if Genie explains that or offers a safe alternative.
+
+**Results: none yet.** They will be added after the first run with a live model.
+
 ## Where things are
 
 - `src/core` — the rules, as pure functions with no database and no AI
@@ -65,6 +98,7 @@ Members create their own token with `POST /api/tokens`.
 - `src/mcp` — the 8 tools and the MCP server
 - `src/agent` — Genie: the yes-gate, MCP connection, models and instructions
 - `src/app` — web and API routes
+- `evals` — eval cases, scorer and report
 - `tests` — safety tests, run through a real MCP client and a scripted model
 
 ## Assumptions
@@ -76,4 +110,4 @@ Members create their own token with `POST /api/tokens`.
 
 ## AI usage log
 
-- Claude Code (Claude Opus): planning, dataset checks, and writing the backend, MCP server, Genie agent, plain screens and tests.
+- Claude Code (Claude Opus): planning, dataset checks, and writing the backend, MCP server, Genie agent, evals, screens and tests.

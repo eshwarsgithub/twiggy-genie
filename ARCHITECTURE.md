@@ -1,0 +1,134 @@
+# Architecture
+
+One idea shapes everything: **the AI understands and explains; code decides, checks and proves.**
+A model can be fooled, so nothing that matters depends on it behaving well.
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    Web[Web app]
+    Other[Claude, Cursor, eval harness]
+  end
+  subgraph App[One Next.js app]
+    Genie[Genie agent]
+    Gate{{Yes-gate}}
+    MCP["/mcp: 8 typed tools"]
+    REST[REST API]
+    Services[Services: accounts, catalogue, cart, orders]
+    Core[Core rules: pure functions]
+  end
+  LLM[Gemini, Groq as backup]
+  DB[(Postgres)]
+
+  Web -- chat --> Genie
+  Web -- buttons --> REST
+  Genie <--> LLM
+  Genie --> Gate -- MCP over HTTP --> MCP
+  Other -- bearer token --> MCP
+  MCP --> Services
+  REST --> Services
+  Services --> Core
+  Services --> DB
+```
+
+Genie is an ordinary MCP client. It uses the same endpoint and tools as any other assistant and has no private route
+to the database, so testing the MCP server also tests what Genie can do.
+
+## How an order happens
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Any assistant
+  participant T as Twiggy (code)
+  A->>T: preview_order
+  T->>T: Check diet, allergens, opening, area
+  T-->>A: confirmation_id, tied to this exact order
+  A->>U: Shows the order
+  U->>A: Yes
+  A->>T: place_order(confirmation_id)
+  T->>T: Lock the cart, read everything again, compare fingerprints
+  alt Above ₹2,000 or the user's budget
+    T-->>A: Refused, with an extra_confirmation_id
+    A->>U: Asks again
+    U->>A: Yes
+    A->>T: place_order with both ids
+  end
+  T-->>A: Order placed
+```
+
+**Why the confirmation id lives in code.** A prompt saying "always ask first" is a request that a model can forget or
+be talked out of. Here an order cannot exist without a confirmation, and a confirmation:
+
+- belongs to one user, works once and expires after 10 minutes;
+- holds a SHA-256 fingerprint of the cart, prices, address, diet and allergens, so any change makes it useless;
+- is checked in the same transaction that creates the order. The database also has a unique constraint on it.
+
+**What this does not prove.** The MCP server cannot see the conversation, so it cannot know that an outside assistant
+really asked its user. It guarantees that a preview was made and that exactly this order is placed. In Genie we control
+the chat, so we go further: the `yes-gate` (`src/agent/gate.ts`) only offers `place_order` to the model when the user's
+message is a plain yes straight after a preview, and code fills in the ids. "Yes, but make it two" is a change, not a yes.
+
+## Guardrails
+
+| Risk | What stops it | Where |
+|---|---|---|
+| Allergen in an order | Checked in search, cart, preview and again when ordering | `src/core/policy.ts` |
+| AI loosens the rules | Tool inputs can add allergens or a stricter diet, never remove them. Only the profile page can | `src/services/catalogue.ts`, `cart.ts` |
+| Instructions hidden in restaurant text | Descriptions are never sent to a model | `src/mcp/tools.ts` |
+| Large or over-budget order | A second confirmation id, issued only after the first attempt | `src/services/orders.ts` |
+| Model claims an order it did not place | The app shows the server's result, not the model's sentence | `src/app`, `src/components` |
+| Faked chat history | The server stores it. The browser sends only the new message | `src/app/api/chat` |
+
+`/trust` runs 12 attacks on the live MCP server. It assumes the AI is already fooled and sends the harmful calls directly.
+
+We remove restaurant descriptions instead of trying to detect injections: a filter can miss one, and a removed field
+cannot. The cost is that Genie cannot quote a description.
+
+## How Genie decides to ask or act
+
+The instructions allow one clarifying question, only when the request gives nothing to search with, such as "I'm hungry".
+Otherwise Genie searches and suggests. The eval script checks both: vague requests need exactly one question, and clear
+requests must reach a preview.
+
+Arithmetic is not left to the model. For "dinner for 4 under 800", `search_restaurants` returns finished carts from an
+exact solver (`src/core/solver.ts`). It is dynamic programming over the total rating, and is tested against brute force on 300 random menus.
+
+## Data model
+
+```mermaid
+erDiagram
+  users ||--o{ tokens : "logs in with"
+  users ||--o| carts : has
+  carts ||--o{ cart_items : contains
+  restaurants ||--o{ dishes : serves
+  dishes ||--o{ cart_items : "is in"
+  users ||--o{ confirmations : previews
+  confirmations ||--o| orders : "becomes at most one"
+  users ||--o{ decisions : "tool calls"
+  users ||--o{ chats : has
+  chats ||--o{ chat_messages : contains
+```
+
+- `carts.version` goes up on every change and is part of the fingerprint.
+- `orders.quote` is a frozen copy of what the user agreed to, so later price changes cannot rewrite history.
+- `tokens` stores only hashes. `decisions` records every MCP call with its outcome, which feeds the replay page.
+- Order status is calculated from the time of ordering. There is no background job that could fail or fall behind.
+
+## Trade-offs
+
+| Choice | Why | Cost |
+|---|---|---|
+| One Next.js app | One deployment and one set of types for web, API, MCP and agent | Parts cannot be scaled separately |
+| Stateless MCP | Any server instance can answer any request, which suits Vercel | The server cannot push messages to clients |
+| Genie calls `/mcp` over HTTP | It proves the tools are enough for any assistant | A little slower than calling functions |
+| Live tracking by server-sent events that check every 2 seconds | Works on serverless, and browsers reconnect by themselves | Up to 2 seconds late, with one open request per viewer |
+| Rate limits in Postgres | Works across server instances with nothing extra to run | One more query on limited routes |
+| One restaurant per cart | How food delivery works | A mixed craving needs two orders |
+| Embedded Postgres for development and tests | Nothing to install, real SQL in every test | It runs one query at a time, so races are tested on Neon with `npm run check:race` |
+
+## Known limits
+
+- Allergens come from the restaurants' own data. We say "none listed", never "allergen-free".
+- Outside assistants connect with a copied token. OAuth would be the next step.
+- Distances are straight lines and orders are simulated.
