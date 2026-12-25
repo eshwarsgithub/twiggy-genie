@@ -8,11 +8,11 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 
 | Requirement | State |
 |---|---|
-| M1 Auth and profile | API done, screens to come |
+| M1 Auth and profile | Done. One-click demo, sign-up and log-in work; the screen for editing a profile is to come |
 | M2 Commerce API and order simulator | Done |
 | M3 MCP server at `/mcp` | Done locally, not deployed |
-| M4 Genie agent | Not started |
-| M5 Guardrails in code | Done for the API and MCP server |
+| M4 Genie agent | Built and tested with a scripted model. Not yet tried with a live model; plain screens for now |
+| M5 Guardrails in code | Done for the API, MCP server and Genie |
 | M6 Evals | Not started |
 
 ## Run it
@@ -23,8 +23,11 @@ Needs Node 22 or newer. No database to install: without `DATABASE_URL`, an embed
     npm run dev        # http://localhost:3000
     npm test
 
-For a real Postgres database, copy `.env.example` to `.env`, set `DATABASE_URL`, and run
-`node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/db-setup.ts` once.
+Genie needs an AI key: copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `GROQ_API_KEY` or both.
+If Gemini fails, Genie switches to Groq.
+
+For a real Postgres database, also set `DATABASE_URL` and run
+`node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/db-setup.ts` once. Vercel builds do this by themselves.
 
 ## Get a test token
 
@@ -38,13 +41,22 @@ Members create their own token with `POST /api/tokens`.
 
 `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
 
+## How Genie works
+
+- Genie is an ordinary MCP client of `/mcp`, with the same 8 tools as Claude or Cursor. It has no private shortcuts.
+- The model does not decide whether the user agreed. `src/agent/gate.ts` does: only a plain yes, straight after an
+  order preview, makes `place_order` available, and code fills in the confirmation id.
+- The server keeps the chat history. The browser sends only the new message, so nobody can fake a preview or a yes.
+- The app shows order results from the server's answer, not from what the model says happened.
+
 ## Where things are
 
 - `src/core` — the rules, as pure functions with no database and no AI
 - `src/services` — accounts, catalogue, cart and the order gate
 - `src/mcp` — the 8 tools and the MCP server
+- `src/agent` — Genie: the yes-gate, MCP connection, models and instructions
 - `src/app` — web and API routes
-- `tests` — safety tests, run through a real MCP client
+- `tests` — safety tests, run through a real MCP client and a scripted model
 
 ## Assumptions
 
@@ -55,4 +67,4 @@ Members create their own token with `POST /api/tokens`.
 
 ## AI usage log
 
-- Claude Code (Claude Opus): planning, dataset checks, and writing the backend, MCP server and tests.
+- Claude Code (Claude Opus): planning, dataset checks, and writing the backend, MCP server, Genie agent, plain screens and tests.

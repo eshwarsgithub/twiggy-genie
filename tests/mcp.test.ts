@@ -66,7 +66,7 @@ describe("contest contract", () => {
 describe("search", () => {
   it("answers the brief's own example", async () => {
     const { call } = await connect({ diet: "veg", allergens: ["peanut"], city: "Bengaluru" });
-    const { data } = await call("search_restaurants", { min_spice: 3, max_price: 300, max_eta_minutes: 30 });
+    const { data } = await call("search_restaurants", { min_spice: 3, max_price: 300, max_eta_minutes: 30, limit: 20 });
     expect(data.total_restaurants).toBeGreaterThan(0);
     let found = 0;
     for (const r of data.restaurants) {

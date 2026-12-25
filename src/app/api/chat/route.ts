@@ -1,0 +1,54 @@
+import { consumeStream, createUIMessageStreamResponse, toUIMessageStream, type UIMessage } from "ai";
+import { after } from "next/server";
+import { z } from "zod";
+import { runGenie } from "@/agent/genie";
+import { genieModel } from "@/agent/model";
+import { connectMcp } from "@/agent/tools";
+import { bearerToken, readBody, sessionToken, userRoute } from "@/http/api";
+import { chatBody } from "@/http/schemas";
+import { publicProfile } from "@/services/accounts";
+import { loadChat, newMessageId, openChat, saveMessage } from "@/services/chats";
+import { limitRate } from "@/services/limits";
+
+export const maxDuration = 60;
+
+/** Our own address. In production it never comes from the request, so a token cannot be sent elsewhere. */
+function mcpUrl(request: Request) {
+  const host = process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return new URL("/mcp", host ? `https://${host}` : request.url).href;
+}
+
+export const GET = userRoute(async (request, db, user) => {
+  const id = z.uuid().parse(new URL(request.url).searchParams.get("id"));
+  return { messages: await loadChat(db, user.id, id) };
+});
+
+export const POST = userRoute(async (request, db, user) => {
+  const { id, text } = await readBody(request, chatBody);
+  await limitRate(db, `chat:${user.id}`, 40, 10);
+  const model = genieModel();
+  const history = await openChat(db, user.id, id);
+  const message: UIMessage = { id: newMessageId(), role: "user", parts: [{ type: "text", text }] };
+
+  const mcp = await connectMcp(mcpUrl(request), (bearerToken(request) ?? sessionToken(request))!);
+  const result = await runGenie({ model, mcp, profile: publicProfile(user), history, message, userText: text });
+  await saveMessage(db, id, message);
+
+  return createUIMessageStreamResponse({
+    // Reads a second copy of the reply, so it is finished and saved even if the browser disconnects.
+    consumeSseStream: ({ stream }) => after(consumeStream({ stream })),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      sendReasoning: false,
+      generateMessageId: newMessageId,
+      onError: (error) => {
+        console.error("Genie failed", error);
+        return "Genie could not answer just now. Please try again in a moment.";
+      },
+      onEnd: async ({ responseMessage }) => {
+        if (responseMessage.parts.length > 0) await saveMessage(db, id, responseMessage);
+        await mcp.close();
+      },
+    }),
+  });
+});

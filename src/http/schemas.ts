@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEMO_PROFILES, type DemoProfile } from "@/services/accounts";
 
 const profile = {
   diet: z.string().max(20),
@@ -15,4 +16,6 @@ export const evalProfile = z.object(profile);
 export const signUpBody = z.object({
   ...profile, email: z.email().max(200), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80),
 });
+export const demoBody = z.object({ profile: z.enum(Object.keys(DEMO_PROFILES) as [DemoProfile, ...DemoProfile[]]) });
+export const chatBody = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(1000) });
 export const logInBody = z.object({ email: z.string().max(200), password: z.string().max(200) });

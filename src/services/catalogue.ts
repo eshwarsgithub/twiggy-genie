@@ -109,7 +109,7 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
     applied_diet: who.diet,
     applied_allergens: who.allergens,
     total_restaurants: results.length,
-    restaurants: results.slice(0, filters.limit ?? 10),
+    restaurants: results.slice(0, filters.limit ?? 5),
     blocked_by_profile: matching.length - safe.length,
     relax_options: relax,
     warnings: allergenWarnings(who.allergens),

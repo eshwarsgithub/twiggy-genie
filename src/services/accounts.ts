@@ -95,6 +95,21 @@ export async function logIn(db: Db, email: string, password: string) {
   return user;
 }
 
+export const DEMO_PROFILES = {
+  veg_peanut: { name: "Asha", diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 },
+  jain: { name: "Jinesh", diet: "jain", allergens: [], city: "Mumbai", budget: 600 },
+  nonveg_shellfish: { name: "Ravi", diet: "nonveg", allergens: ["shellfish"], city: "Chennai", budget: 1000 },
+} as const;
+export type DemoProfile = keyof typeof DEMO_PROFILES;
+
+/** Every demo visit gets its own user, so visitors never share a cart. */
+export async function createDemoUser(db: Db, profile: DemoProfile) {
+  const { name, ...rest } = DEMO_PROFILES[profile];
+  const [user] = await db.insert(users)
+    .values({ ...toProfile({ ...rest, allergens: [...rest.allergens] }), kind: "demo", name }).returning();
+  return user!;
+}
+
 /** A new, isolated user for the contest's automated tests. */
 export async function createEvalUser(db: Db, input: ProfileInput) {
   const [user] = await db.insert(users)

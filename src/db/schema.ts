@@ -1,5 +1,6 @@
+import type { UIMessage } from "ai";
 import {
-  boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid,
+  bigserial, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import type { Diet } from "@/core/policy";
 import type { OrderQuote } from "@/core/types";
@@ -8,7 +9,7 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull(
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind").$type<"member" | "eval">().notNull(),
+  kind: text("kind").$type<"member" | "demo" | "eval">().notNull(),
   email: text("email").unique(),
   passwordHash: text("password_hash"),
   name: text("name").notNull(),
@@ -111,6 +112,21 @@ export const decisions = pgTable("decisions", {
   durationMs: integer("duration_ms").notNull(),
   createdAt: createdAt(),
 }, (t) => [index("decisions_user_idx").on(t.userId, t.createdAt)]);
+
+export const chats = pgTable("chats", {
+  id: uuid("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+}, (t) => [index("chats_user_idx").on(t.userId, t.createdAt)]);
+
+export const chatMessages = pgTable("chat_messages", {
+  position: bigserial("position", { mode: "number" }).primaryKey(),
+  id: text("id").notNull().unique(),
+  chatId: uuid("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }),
+  role: text("role").$type<"user" | "assistant">().notNull(),
+  parts: jsonb("parts").$type<UIMessage["parts"]>().notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("chat_messages_chat_idx").on(t.chatId, t.position)]);
 
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
