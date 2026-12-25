@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { ensureTestLogins } from "@/services/accounts";
 import * as schema from "./schema";
 import { seedCatalogue } from "./seed";
 
@@ -17,6 +18,7 @@ export async function openEmbeddedDb(folder?: string): Promise<Db> {
   const db = drizzle(new PGlite(folder), { schema });
   await migrate(db, { migrationsFolder: MIGRATIONS });
   await seedCatalogue(db);
+  await ensureTestLogins(db);
   return db;
 }
 
@@ -35,6 +37,7 @@ export async function setupPostgres(url: string) {
   const db = drizzle(pool, { schema });
   await migrate(db, { migrationsFolder: MIGRATIONS });
   await seedCatalogue(db);
+  await ensureTestLogins(db);
   await pool.end();
 }
 

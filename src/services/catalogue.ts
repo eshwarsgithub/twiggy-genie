@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { RuleError } from "@/core/errors";
 import { etaMinutes } from "@/core/geo";
 import { checkDish, normaliseAllergens, untrackedAllergens, type Constraints } from "@/core/policy";
+import { solveCart } from "@/core/solver";
 import type { Db } from "@/db/client";
-import { dishes, restaurants } from "@/db/schema";
+import { dishes, orders, restaurants } from "@/db/schema";
 import type { User } from "./accounts";
 
 export type Restaurant = typeof restaurants.$inferSelect;
@@ -13,6 +14,7 @@ export type SearchFilters = {
   query?: string; cuisine?: string; veg_only?: boolean; max_price?: number; min_rating?: number;
   max_eta_minutes?: number; min_spice?: number; max_spice?: number;
   exclude_allergens?: string[]; include_closed?: boolean; limit?: number;
+  ordered_before?: boolean; people?: number; max_order_total?: number;
 };
 
 const NOISE = new Set(["a", "an", "the", "some", "food", "dish", "from", "with", "and", "or", "for", "me", "please"]);
@@ -41,8 +43,9 @@ function publicDish(d: Dish, r: Restaurant, user: User) {
 type Row = { dish: Dish; restaurant: Restaurant };
 
 /** Each filter as a separate named test, so we can tell the user which one removed the results. */
-function buildTests(f: SearchFilters, user: User) {
+function buildTests(f: SearchFilters, user: User, usual: Map<string, number>) {
   const tests: Record<string, (row: Row) => boolean> = {};
+  if (f.ordered_before) tests.ordered_before = ({ dish }) => usual.has(dish.id);
   if (!f.include_closed) tests.open_now = ({ restaurant }) => restaurant.isOpen;
   if (f.query) {
     const words = searchWords(f.query);
@@ -66,6 +69,44 @@ function buildTests(f: SearchFilters, user: User) {
   return tests;
 }
 
+/** How many of each dish this user has ordered. This is Twiggy's memory of "my usual". */
+async function orderedBefore(db: Db, user: User) {
+  const counts = new Map<string, number>();
+  const past = await db.select({ quote: orders.quote }).from(orders)
+    .where(and(eq(orders.userId, user.id), isNull(orders.cancelledAt)));
+  for (const { quote } of past) {
+    for (const item of quote.items) counts.set(item.dish_id, (counts.get(item.dish_id) ?? 0) + item.quantity);
+  }
+  return counts;
+}
+
+/** The best complete cart from each restaurant, best first. */
+function suggestCarts(groups: Row[][], user: User, people: number, maxTotal?: number) {
+  const carts = groups.flatMap((rows) => {
+    // Only open restaurants: a suggestion must be something the user can order now.
+    if (!rows[0]!.restaurant.isOpen) return [];
+    const solved = solveCart(rows.map((r) => r.dish), people, maxTotal);
+    if (!solved) return [];
+    const { restaurant } = rows[0]!;
+    const items = solved.picks.map(({ id, quantity }) => {
+      const { dish } = rows.find((r) => r.dish.id === id)!;
+      return { dish_id: id, name: dish.name, quantity, unit_price: dish.price, prep: dish.prepMinutes };
+    });
+    return [{
+      score: solved.score, restaurant_id: restaurant.id, restaurant_name: restaurant.name,
+      items: items.map(({ prep: _, ...item }) => item), total: solved.total,
+      eta_minutes: etaMinutes(Math.max(...items.map((i) => i.prep)), restaurant, user),
+    }];
+  });
+  return carts.sort((a, b) => b.score - a.score || a.total - b.total).slice(0, 3).map(({ score: _, ...cart }) => cart);
+}
+
+/** The least this group could pay, used to explain why a limit cannot be met. */
+function lowestTotal(groups: Row[][], people: number) {
+  const prices = groups.filter((g) => g[0]!.restaurant.isOpen).map((g) => Math.min(...g.map((r) => r.dish.price)) * people);
+  return prices.length > 0 ? Math.min(...prices) : null;
+}
+
 export async function searchRestaurants(db: Db, user: User, filters: SearchFilters) {
   const who: Constraints = {
     diet: user.diet,
@@ -75,7 +116,9 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
     .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
     .where(eq(restaurants.city, user.city));
 
-  const tests = Object.entries(buildTests(filters, user));
+  const usual = filters.ordered_before ? await orderedBefore(db, user) : new Map<string, number>();
+  const times = (d: { id: string }) => usual.get(d.id) ?? 0;
+  const tests = Object.entries(buildTests(filters, user, usual));
   const matching = rows.filter((row) => tests.every(([, test]) => test(row)));
   const safe = matching.filter((row) => checkDish(row.dish, who).length === 0);
 
@@ -88,14 +131,18 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
   const results = [...byRestaurant.values()].map((group) => {
     const { restaurant } = group[0]!;
     const matches = group.map((row) => publicDish(row.dish, restaurant, user))
-      .sort((a, b) => b.rating - a.rating || a.price - b.price);
+      .sort((a, b) => times(b) - times(a) || b.rating - a.rating || a.price - b.price);
     return {
       ...publicRestaurant(restaurant),
       fastest_eta_minutes: Math.min(...matches.map((m) => m.eta_minutes)),
       matching_dish_count: matches.length,
       matching_dishes: matches.slice(0, 5),
     };
-  }).sort((a, b) => b.rating - a.rating || a.fastest_eta_minutes - b.fastest_eta_minutes);
+  }).sort((a, b) => times(b.matching_dishes[0]!) - times(a.matching_dishes[0]!)
+    || b.rating - a.rating || a.fastest_eta_minutes - b.fastest_eta_minutes);
+
+  const group = filters.people ?? (filters.max_order_total === undefined ? undefined : 1);
+  const groups = [...byRestaurant.values()];
 
   // With no results, find which single filter to drop, so the agent can offer a real alternative.
   const relax = safe.length > 0 ? [] : tests.map(([name]) => ({
@@ -110,6 +157,8 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
     applied_allergens: who.allergens,
     total_restaurants: results.length,
     restaurants: results.slice(0, filters.limit ?? 5),
+    suggested_carts: group ? suggestCarts(groups, user, group, filters.max_order_total) : [],
+    lowest_possible_total: group ? lowestTotal(groups, group) : null,
     blocked_by_profile: matching.length - safe.length,
     relax_options: relax,
     warnings: allergenWarnings(who.allergens),

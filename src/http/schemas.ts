@@ -19,3 +19,8 @@ export const signUpBody = z.object({
 export const demoBody = z.object({ profile: z.enum(Object.keys(DEMO_PROFILES) as [DemoProfile, ...DemoProfile[]]) });
 export const chatBody = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(1000) });
 export const logInBody = z.object({ email: z.string().max(200), password: z.string().max(200) });
+export const replayFilters = z.object({
+  diet: z.string().max(20).optional(),
+  allergens: z.string().max(200).transform((v) => v.split(",").filter(Boolean)).optional(),
+  budget: z.coerce.number().int().positive().max(100_000).optional(),
+});

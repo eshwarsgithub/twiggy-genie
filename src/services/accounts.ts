@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { RuleError } from "@/core/errors";
 import { CITY_CENTRES, parseCity, type City } from "@/core/geo";
 import { DIETS, normaliseAllergens, parseDiet, type Diet } from "@/core/policy";
@@ -100,6 +100,26 @@ export const DEMO_PROFILES = {
   jain: { name: "Jinesh", diet: "jain", allergens: [], city: "Mumbai", budget: 600 },
   nonveg_shellfish: { name: "Ravi", diet: "nonveg", allergens: ["shellfish"], city: "Chennai", budget: 1000 },
 } as const;
+/** Fixed logins for judges, listed in the README. Public on purpose: they hold no real data. */
+export const TEST_PASSWORD = "twiggy-demo-2026";
+export const TEST_LOGINS: { email: string; profile: keyof typeof DEMO_PROFILES }[] = [
+  { email: "asha@twiggy.test", profile: "veg_peanut" },
+  { email: "jinesh@twiggy.test", profile: "jain" },
+  { email: "ravi@twiggy.test", profile: "nonveg_shellfish" },
+];
+
+export async function ensureTestLogins(db: Db) {
+  const existing = await db.select({ email: users.email }).from(users)
+    .where(inArray(users.email, TEST_LOGINS.map((l) => l.email)));
+  for (const { email, profile } of TEST_LOGINS.filter((l) => !existing.some((e) => e.email === l.email))) {
+    const { name, ...rest } = DEMO_PROFILES[profile];
+    await db.insert(users).values({
+      ...toProfile({ ...rest, allergens: [...rest.allergens] }), kind: "member", name, email,
+      passwordHash: await hashPassword(TEST_PASSWORD),
+    }).onConflictDoNothing();
+  }
+}
+
 export type DemoProfile = keyof typeof DEMO_PROFILES;
 
 /** Every demo visit gets its own user, so visitors never share a cart. */

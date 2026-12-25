@@ -4,6 +4,7 @@ import { RuleError } from "@/core/errors";
 import type { Db } from "@/db/client";
 import { decisions } from "@/db/schema";
 import type { User } from "@/services/accounts";
+import { summarise } from "./summary";
 import { normaliseArguments, TOOLS } from "./tools";
 
 const INSTRUCTIONS =
@@ -27,15 +28,15 @@ function createServer(db: Db, user: User) {
       },
     }, async (input: Record<string, unknown>) => {
       const started = Date.now();
-      const record = (outcome: string) => db.insert(decisions)
-        .values({ userId: user.id, tool: name, outcome, input, durationMs: Date.now() - started });
+      const record = (outcome: string, summary: string) => db.insert(decisions)
+        .values({ userId: user.id, tool: name, outcome, summary, input, durationMs: Date.now() - started });
       try {
         const result = await tool.run(db, user, input);
-        await record("ok");
+        await record("ok", summarise(name, result));
         return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
       } catch (error) {
         if (error instanceof RuleError) {
-          await record(error.code);
+          await record(error.code, error.message);
           return { isError: true, content: [{ type: "text", text: JSON.stringify({ error }) }] };
         }
         console.error(`Tool ${name} failed`, error);

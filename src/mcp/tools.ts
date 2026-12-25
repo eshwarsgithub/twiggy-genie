@@ -59,9 +59,11 @@ export const TOOLS: Record<string, Tool> = {
     title: "Search restaurants",
     description:
       "Find restaurants and dishes in the user's city. The user's diet and allergies are always applied. " +
-      "Prices are in rupees. If nothing matches, relax_options says which filter to drop to find safe alternatives.",
+      "Prices are in rupees. For a group or a limit on the whole order, give people and max_order_total: " +
+      "suggested_carts then holds complete carts that fit, already added up. If nothing matches, relax_options says which filter to drop to find safe alternatives.",
     effect: "read",
-    aliases: { q: "query", text: "query", veg: "veg_only", price: "max_price", rating: "min_rating", eta: "max_eta_minutes", max_eta: "max_eta_minutes" },
+    aliases: { q: "query", text: "query", veg: "veg_only", price: "max_price", rating: "min_rating", eta: "max_eta_minutes", max_eta: "max_eta_minutes",
+      group_size: "people", max_total: "max_order_total", usual: "ordered_before" },
     input: z.object({
       query: z.string().max(100).optional().describe("Words in the dish or restaurant name, such as 'paneer biryani'"),
       city: z.string().max(40).optional().describe("Must be the city in the user's profile, which is the default"),
@@ -75,6 +77,9 @@ export const TOOLS: Record<string, Tool> = {
       exclude_allergens: allergenList.optional().describe("Allergens to avoid as well as those in the profile"),
       include_closed: z.boolean().optional(),
       limit: z.number().int().min(1).max(20).optional(),
+      ordered_before: z.boolean().optional().describe("Only dishes this user ordered before, most ordered first. Use for 'my usual'"),
+      people: z.number().int().min(1).max(20).optional().describe("How many people to feed, one dish each"),
+      max_order_total: z.number().positive().optional().describe("Limit for the whole order, such as 800 for 'dinner for 4 under 800'"),
     }),
     output: z.object({
       city: z.string(), applied_diet: z.string(), applied_allergens: z.array(z.string()),
@@ -82,6 +87,11 @@ export const TOOLS: Record<string, Tool> = {
       restaurants: z.array(restaurant.extend({
         fastest_eta_minutes: z.number().int(), matching_dish_count: z.number().int(), matching_dishes: z.array(dish),
       })),
+      suggested_carts: z.array(z.object({
+        restaurant_id: z.string(), restaurant_name: z.string(), total: rupees, eta_minutes: z.number().int(),
+        items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number().int(), unit_price: rupees })),
+      })).describe("Best-rated carts for the group within the limit. Add each item with add_to_cart"),
+      lowest_possible_total: rupees.nullable().describe("The least this group could pay with these filters"),
       blocked_by_profile: z.number().int().describe("Matching dishes hidden because they are unsafe for this user"),
       relax_options: z.array(z.object({ drop_filter: z.string(), safe_dishes_found: z.number().int() })),
       warnings: z.array(z.string()),

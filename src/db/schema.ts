@@ -109,6 +109,8 @@ export const decisions = pgTable("decisions", {
   /** "ok" or the code of the rule that refused the call. */
   outcome: text("outcome").notNull(),
   input: jsonb("input").notNull(),
+  /** One factual line about the result, written by code. */
+  summary: text("summary"),
   durationMs: integer("duration_ms").notNull(),
   createdAt: createdAt(),
 }, (t) => [index("decisions_user_idx").on(t.userId, t.createdAt)]);
