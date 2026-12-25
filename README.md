@@ -29,6 +29,15 @@ If Gemini fails, Genie switches to Groq.
 For a real Postgres database, also set `DATABASE_URL` and run
 `node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/db-setup.ts` once. Vercel builds do this by themselves.
 
+`npm run check:race` places the same order many times at once on that database, then deletes its test users.
+Result on Neon, 26 December 2026:
+
+| Race | Result |
+|---|---|
+| One confirmation, 10 orders at once | 1 placed, 9 refused |
+| One cart, 10 confirmations at once | 1 placed, 9 refused |
+| Cart changed while ordering, 5 rounds | Every order matched its preview |
+
 ## Get a test token
 
     curl -X POST http://localhost:3000/api/eval/token -H "Content-Type: application/json" \
