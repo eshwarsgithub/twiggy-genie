@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dietName, itemCount, itemList, plain, rupees, type Cart, type Order, type Preview, type SearchResult, type SuggestedCart } from "./api";
 import { DishArt, Icon } from "./dish";
 import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
+import { STAGES } from "./orders";
+import { canSpeak, speak, spokenReply, stopSpeaking } from "./speech";
 import { VoiceButton } from "./voice";
 
 const SUGGESTIONS = ["Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Dinner for 4 under ₹800", "Order me something nice"];
@@ -42,9 +44,15 @@ function Outcome({ part, orders, onCancel, onYes }: {
     const now = orders.find((o) => o.order_id === placed.order_id);
     return (
       <section role="status" className="card placed">
-        <strong className="big">{now?.status === "CANCELLED" ? "Order cancelled" : "Order placed"}</strong>
+        <strong className="big">{now && now.status !== "PLACED" ? STAGES[now.status] : "Order placed"}</strong>
         <span>{itemList(placed.order.items)}, {rupees(placed.order.total)}</span>
         <span>{placed.order.restaurant_name}, {placed.order.eta_minutes} min</span>
+        {now && now.history.length > 1 && <ul className="updates" aria-label="Order updates">
+          {now.history.map((h) => (
+            <li key={h.status}><Icon name="tick" size={18} />{STAGES[h.status]}
+              <span>{new Date(h.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</span></li>
+          ))}
+        </ul>}
         <a className="button" href={`#orders/${placed.order_id}`}>Track order</a>
         {now?.can_cancel && <button className="button outline" onClick={() => onCancel(placed.order_id!)}>Cancel order</button>}
       </section>
@@ -175,6 +183,23 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
   const list = useRef<HTMLDivElement>(null);
   const { messages, busy, problem, say } = genie;
 
+  // Speaking to Genie turns its voice on. Replies from before a reload are not read out.
+  const [aloud, setAloud] = useState(false);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    const last = messages.at(-1);
+    if (wasBusy.current && !busy && aloud && !problem && last?.role === "assistant") speak(spokenReply(last));
+    wasBusy.current = busy;
+  }, [busy, aloud, problem, messages]);
+  useEffect(() => stopSpeaking, []);
+  function toggleVoice() {
+    stopSpeaking();
+    setAloud(!aloud);
+  }
+
+  // Each new status of an order makes its card longer.
+  const updates = orders.reduce((sum, o) => sum + o.history.length, 0);
+
   useEffect(() => {
     const box = list.current!;
     const toEnd = () => box.scrollTo({ top: box.scrollHeight });
@@ -183,7 +208,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
     const resized = new ResizeObserver(toEnd);
     resized.observe(box);
     return () => resized.disconnect();
-  }, [messages, busy, problem, voiceProblem]);
+  }, [messages, busy, problem, voiceProblem, updates]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -203,7 +228,11 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
     <aside className="chat" aria-label="Chat with Genie">
       <div className="chat-top">
         <h2>Ask Genie</h2>
-        {messages.length > 0 && <button className="link" onClick={onNew}>New chat</button>}
+        <span>
+          {canSpeak() && <button className={`speaker ${aloud ? "on" : ""}`} aria-pressed={aloud} onClick={toggleVoice}>
+            <Icon name="sound" size={22} />Read aloud</button>}
+          {messages.length > 0 && <button className="link" onClick={onNew}>New chat</button>}
+        </span>
       </div>
       <div className="messages" aria-live="polite" ref={list}>
         {messages.length === 0 && <div className="starters">
@@ -223,7 +252,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
       <form className="composer" onSubmit={submit}>
         <input aria-label="Message Genie" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000}
           placeholder={messages.length ? "Something less spicy" : "Spicy veg dinner under ₹300"} />
-        <VoiceButton onText={setDraft} onProblem={setVoiceProblem} />
+        <VoiceButton onStart={() => { stopSpeaking(); setAloud(true); }} onText={setDraft} onProblem={setVoiceProblem} />
         <button aria-label="Send" disabled={busy || !draft.trim()}><Icon name="send" size={24} /></button>
       </form>
     </aside>

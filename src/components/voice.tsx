@@ -17,7 +17,9 @@ const PROBLEMS: Record<string, string> = {
 };
 
 /** Puts speech in the message box and does not send it, so the user can check it first. */
-export function VoiceButton({ onText, onProblem }: { onText: (text: string) => void; onProblem: (text: string) => void }) {
+export function VoiceButton({ onStart, onText, onProblem }: {
+  onStart: () => void; onText: (text: string) => void; onProblem: (text: string) => void;
+}) {
   const [listening, setListening] = useState(false);
   const active = useRef<Recognition | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -37,6 +39,7 @@ export function VoiceButton({ onText, onProblem }: { onText: (text: string) => v
     recognition.onend = () => { active.current = null; setListening(false); };
     active.current = recognition;
     onProblem("");
+    onStart();
     setListening(true);
     recognition.start();
   }

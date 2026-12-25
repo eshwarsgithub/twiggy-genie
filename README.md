@@ -16,8 +16,8 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 | M6 Evals | Script ready with 50 cases. No results yet, because it has not run with a live model |
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: "my usual" finds past orders, most ordered first |
-| G3 Live order tracking | Done, with server-sent events |
-| Bonus: voice and Hinglish | Voice input where the browser supports it. Genie is told to reply in the user's language |
+| G3 Live order tracking | Done, with server-sent events, in the chat and on the Orders page |
+| Bonus: voice and Hinglish | Speak to Genie and it reads replies aloud, using the browser's own speech features (no key needed; Firefox can only read aloud). Genie is told to reply in the user's language |
 | Extras | Group cart solver, attack lab at `/trust`, order replay at `/replay/{order_id}` |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and its trade-offs.

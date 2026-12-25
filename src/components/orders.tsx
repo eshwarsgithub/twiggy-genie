@@ -5,7 +5,7 @@ import { itemList, plain, rupees, type Order } from "./api";
 import { DishArt } from "./dish";
 import type { Step } from "./genie";
 
-const STAGES: Record<string, string> = {
+export const STAGES: Record<string, string> = {
   PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "Out for delivery",
   DELIVERED: "Delivered", CANCELLED: "Cancelled",
 };
