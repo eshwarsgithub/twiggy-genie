@@ -17,6 +17,7 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: "my usual" finds past orders, most ordered first |
 | G3 Live order tracking | Done, with server-sent events |
+| Bonus: voice and Hinglish | Voice input where the browser supports it. Genie is told to reply in the user's language |
 | Extras | Group cart solver, attack lab at `/trust`, order replay at `/replay/{order_id}` |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and its trade-offs.
@@ -110,4 +111,4 @@ They pass if Genie explains that or offers a safe alternative.
 
 ## AI usage log
 
-- Claude Code (Claude Opus): planning, dataset checks, and writing the backend, MCP server, Genie agent, evals, screens and tests.
+- Claude Code (Claude Opus): planning, dataset checks, and writing the backend, MCP server, Genie agent, evals, screens and tests. A second Claude Code session designed and built the screens and dish drawings.

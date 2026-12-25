@@ -80,6 +80,9 @@ async function orderedBefore(db: Db, user: User) {
   return counts;
 }
 
+/** The dataset does not mark desserts, so this lists them. Four custards are not a dinner for four. */
+const SWEETS = /custard|brownie|gulab jamun|rasmalai|chikki/i;
+
 /** The best complete cart from each restaurant, best first. */
 function suggestCarts(groups: Row[][], user: User, people: number, maxTotal?: number) {
   const carts = groups.flatMap((rows) => {
@@ -142,7 +145,9 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
     || b.rating - a.rating || a.fastest_eta_minutes - b.fastest_eta_minutes);
 
   const group = filters.people ?? (filters.max_order_total === undefined ? undefined : 1);
-  const groups = [...byRestaurant.values()];
+  const askedForDish = Boolean(filters.query || filters.cuisine || filters.ordered_before);
+  const groups = [...byRestaurant.values()]
+    .map((rows) => rows.filter((r) => askedForDish || !SWEETS.test(r.dish.name))).filter((rows) => rows.length > 0);
 
   // With no results, find which single filter to drop, so the agent can offer a real alternative.
   const relax = safe.length > 0 ? [] : tests.map(([name]) => ({

@@ -9,7 +9,7 @@
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 132px; gap: 6px 28px; align-items: start; padding: 20px 0; border-top: 2px dashed var(--line, #eadcc0); }
 .list h2 { margin: 0 0 4px; font-size: 23px; } .list p { margin: 0; } .muted { color: var(--muted, #6b5145); }
-.verdict { padding: 6px 0; border-radius: 18px; background: #e4d9c4; text-align: center; font-weight: 700; } .blocked { background: var(--green, #17613a); color: #fff; } .through { background: var(--red, #c22316); color: #fff; }
+.verdict { align-self: start; padding: 6px 0; border-radius: 18px; background: #e4d9c4; text-align: center; font-weight: 700; } .blocked { background: var(--green, #17613a); color: #fff; } .through { background: var(--red, #c22316); color: #fff; }
 .error { color: var(--red, #c22316); font-weight: 600; }
 .form { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; } .form label { display: grid; gap: 6px; font-weight: 600; }
 .form input, .form select { height: 50px; padding: 0 16px; border: 2px solid #8b6f61; border-radius: 16px; background: #fff; font: inherit; }

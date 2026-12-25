@@ -37,6 +37,10 @@ describe("group carts", () => {
       expect(cart.total).toBeLessThanOrEqual(800);
       expect(lines.every((i: any) => i.dish.veg_type === "veg" && !i.dish.allergens.includes("peanut"))).toBe(true);
     }
+    const names = data.suggested_carts.flatMap((c: any) => c.items.map((i: any) => i.name)).join();
+    expect(names).not.toMatch(/custard|brownie|jamun|rasmalai|chikki/i);
+    const sweets = await call("search_restaurants", { people: 4, query: "custard" });
+    expect(sweets.data.suggested_carts.length).toBeGreaterThan(0);
     const best = data.suggested_carts[0];
     for (const i of best.items) expect((await call("add_to_cart", { dish_id: i.dish_id, quantity: i.quantity })).ok).toBe(true);
     expect((await call("preview_order", { max_total: 800 })).data.order.total).toBe(best.total);

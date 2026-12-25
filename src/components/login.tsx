@@ -2,18 +2,20 @@
 
 import { useState, type FormEvent } from "react";
 import { api, type User } from "./api";
+import { DishArt, Icon } from "./dish";
+import { CITIES, FoodRules, readRules } from "./food-rules";
 
 const DEMOS = [
-  ["veg_peanut", "Asha", "Veg, avoids peanut, Bengaluru"],
-  ["jain", "Jinesh", "Jain, Mumbai"],
-  ["nonveg_shellfish", "Ravi", "Non-veg, avoids shellfish, Chennai"],
+  ["veg_peanut", "Asha", "Veg, avoids peanut, Bengaluru", "Masala Dosa"],
+  ["jain", "Jinesh", "Jain, Mumbai", "Idli Sambar"],
+  ["nonveg_shellfish", "Ravi", "Non-veg, avoids shellfish, Chennai", "Chicken"],
 ] as const;
-const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 
-export function Login({ onLogin }: { onLogin: (user: User) => void }) {
+export function Login({ onLogin, problem }: { onLogin: (user: User) => void; problem?: string }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(problem ?? "");
   const [busy, setBusy] = useState(false);
+  const signingUp = mode === "signup";
 
   async function enter(path: string, body: object) {
     setBusy(true);
@@ -31,47 +33,54 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "");
     const login = { email: text("email"), password: text("password") };
-    if (mode === "login") return enter("/api/auth/login", login);
-    return enter("/api/auth/signup", {
-      ...login, name: text("name"), diet: text("diet"), city: text("city"),
-      allergens: text("allergens").split(",").map((a) => a.trim()).filter(Boolean),
-      budget: Number(text("budget")) || null,
-    });
+    void (signingUp
+      ? enter("/api/auth/signup", { ...login, name: text("name"), ...readRules(form) })
+      : enter("/api/auth/login", login));
   }
 
   return (
-    <main className="login">
-      <h1>Twiggy Genie</h1>
-      <p>Tell Genie what you feel like eating. It checks your diet and allergies, and orders only after you say yes.</p>
-      <h2>Try it now</h2>
-      <div className="demos">
-        {DEMOS.map(([id, name, about]) => (
-          <button key={id} disabled={busy} onClick={() => enter("/api/auth/demo", { profile: id })}>
-            <strong>Continue as {name}</strong><span>{about}</span>
-          </button>
-        ))}
-      </div>
-      <h2>{mode === "login" ? "Log in" : "Create an account"}</h2>
-      <form onSubmit={submit}>
-        {mode === "signup" && <label>Name<input name="name" required maxLength={80} /></label>}
-        <label>Email<input name="email" type="email" required autoComplete="email" /></label>
-        <label>Password<input name="password" type="password" required minLength={mode === "signup" ? 8 : 1}
-          autoComplete={mode === "signup" ? "new-password" : "current-password"} /></label>
-        {mode === "signup" && <>
-          <label>Diet<select name="diet">
-            <option value="veg">Veg</option><option value="jain">Jain</option>
-            <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option>
-          </select></label>
-          <label>City<select name="city">{CITIES.map((c) => <option key={c}>{c}</option>)}</select></label>
-          <label>Allergies, separated by commas<input name="allergens" placeholder="peanut, dairy" /></label>
-          <label>Usual budget per order (₹)<input name="budget" type="number" min={1} max={100000} /></label>
-        </>}
-        <button className="primary" disabled={busy}>{mode === "login" ? "Log in" : "Create account"}</button>
-      </form>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button className="link" onClick={() => setMode(mode === "login" ? "signup" : "login")}>
-        {mode === "login" ? "Create an account instead" : "I already have an account"}
-      </button>
+    <main className="welcome">
+      <section className="hero">
+        <strong className="logo">Twiggy Genie</strong>
+        <h1>Tell Genie what you feel like eating.</h1>
+        <p>It checks your diet and allergies, and orders only after you say yes.</p>
+        <a href="/trust">See what happens when someone tries to fool it</a>
+        <div className="plates"><DishArt dish="Paneer" /><DishArt dish="Dosa" /></div>
+      </section>
+      <section className="enter">
+        <div>
+          <h2>Try it now</h2>
+          <p className="muted">No sign-up needed. Pick someone to order as.</p>
+        </div>
+        <div className="demos">
+          {DEMOS.map(([id, name, about, dish]) => (
+            <button key={id} disabled={busy} onClick={() => enter("/api/auth/demo", { profile: id })}>
+              <DishArt dish={dish} />
+              <span><strong>Continue as {name}</strong>{about}</span>
+              <Icon name="arrow" size={24} />
+            </button>
+          ))}
+        </div>
+        <h3>{signingUp ? "Create an account" : "Or log in"}</h3>
+        <form key={mode} onSubmit={submit}>
+          {signingUp && <label className="field">Name<input name="name" required maxLength={80} autoComplete="name" /></label>}
+          <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
+          <label className="field">Password{signingUp && ", at least 8 characters"}
+            <input name="password" type="password" required minLength={signingUp ? 8 : 1}
+              autoComplete={signingUp ? "new-password" : "current-password"} /></label>
+          {signingUp && <>
+            <FoodRules />
+            <label className="field">City<select name="city">{CITIES.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label className="field">Usual budget per order (₹), if you have one
+              <input name="budget" type="number" min={1} max={100000} /></label>
+          </>}
+          {error && <p role="alert" className="error">{error}</p>}
+          <button className="button dark" disabled={busy}>{signingUp ? "Create account" : "Log in"}</button>
+        </form>
+        <button className="link" onClick={() => { setError(""); setMode(signingUp ? "login" : "signup"); }}>
+          {signingUp ? "I already have an account" : "Create an account"}
+        </button>
+      </section>
     </main>
   );
 }

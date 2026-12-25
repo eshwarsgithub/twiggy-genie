@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, lte, ne } from "drizzle-orm";
 import { RuleError } from "@/core/errors";
 import { checkDish, extraConfirmationReasons, normaliseAllergens, parseDiet } from "@/core/policy";
 import type { Db } from "@/db/client";
@@ -21,7 +21,8 @@ export async function replayOrder(db: Db, user: User, orderId: string, whatIf: {
   // The log entry for place_order is written just after the order itself.
   const until = new Date(order.placedAt.getTime() + 5000);
   const steps = await db.select().from(decisions)
-    .where(and(eq(decisions.userId, user.id), lte(decisions.createdAt, until),
+    // Genie looks at the cart before every reply, which says nothing about how the order came to be.
+    .where(and(eq(decisions.userId, user.id), ne(decisions.tool, "view_cart"), lte(decisions.createdAt, until),
       previous ? gt(decisions.createdAt, new Date(previous.placedAt.getTime() + 5000)) : undefined))
     .orderBy(asc(decisions.createdAt)).limit(MAX_STEPS);
 

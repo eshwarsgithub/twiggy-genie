@@ -6,7 +6,7 @@ export type SolverDish = { id: string; price: number; rating: number };
 export type Pick = { id: string; quantity: number };
 
 /** Taken off for each repeat of a dish, so that a slightly lower-rated second dish wins over a duplicate. */
-const REPEAT_PENALTY = 3;
+export const REPEAT_PENALTY = 5;
 
 type State = { cost: number; from: State | null; id: string; quantity: number };
 

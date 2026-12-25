@@ -1,29 +1,26 @@
 "use client";
 
-import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type DynamicToolUIPart, type UIMessage } from "ai";
+import type { DynamicToolUIPart, UIMessage } from "ai";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { rupees, type Preview } from "./api";
+import { dietName, itemCount, itemList, plain, rupees, type Cart, type Order, type Preview, type SearchResult, type SuggestedCart } from "./api";
+import { DishArt, Icon } from "./dish";
+import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
+import { VoiceButton } from "./voice";
 
-const LABELS: Record<string, string> = {
-  search_restaurants: "Searched restaurants", get_menu: "Read a menu", add_to_cart: "Changed the cart",
-  view_cart: "Checked the cart", preview_order: "Prepared a preview", place_order: "Asked to place the order",
-  track_order: "Checked the order", cancel_order: "Asked to cancel the order",
+const SUGGESTIONS = ["Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Dinner for 4 under ₹800", "Order me something nice"];
+const WORKING: Record<string, string> = {
+  search_restaurants: "Searching restaurants", get_menu: "Reading the menu", add_to_cart: "Changing the cart",
+  view_cart: "Looking at the cart", preview_order: "Checking the order", place_order: "Placing the order",
 };
-const SUGGESTIONS = ["Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Order me something nice"];
-
-const textOf = (message: UIMessage) => message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
-const toolsOf = (message: UIMessage) => message.parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool");
-const errorOf = (part: DynamicToolUIPart) =>
-  part.state === "output-error" ? part.errorText
-    : (part.output as { error?: { message: string } } | undefined)?.error?.message;
+/** The order gate accepts only a plain yes, so buttons must send exactly that. */
+const YES = "Yes, place the order";
 
 function ToolCall({ part }: { part: DynamicToolUIPart }) {
   const done = part.state === "output-available" || part.state === "output-error";
-  const error = done ? errorOf(part) : undefined;
+  const { what, detail } = done ? describe(part) : { what: `${WORKING[part.toolName] ?? "Working"}…`, detail: "" };
   return (
     <details className="tool">
-      <summary>{done ? (error ? "✕" : "✓") : "…"} {LABELS[part.toolName] ?? part.toolName}{error && `: ${error}`}</summary>
+      <summary>{done && !toolError(part) && <Icon name="tick" size={16} />}{what}{detail && <span>{detail}</span>}</summary>
       <code>{part.toolName}</code>
       <pre>{JSON.stringify(part.input ?? {}, null, 2)}</pre>
       {done && <pre>{JSON.stringify(part.state === "output-available" ? part.output : part.errorText, null, 2)}</pre>}
@@ -31,51 +28,163 @@ function ToolCall({ part }: { part: DynamicToolUIPart }) {
   );
 }
 
-/** Comes from the server's answer, so it is right even if the model describes the result wrongly. */
-function Outcome({ part }: { part: DynamicToolUIPart }) {
-  const order = part.output as { order_id?: string; order?: Preview["order"] } | undefined;
-  if (part.state === "output-available" && order?.order_id && order.order) {
-    return <p role="status" className="placed">Order placed: {order.order.restaurant_name}, {rupees(order.order.total)}</p>;
-  }
-  return <p role="status" className="warning">Not ordered yet. {(errorOf(part) ?? "").split(" Ask the user")[0]}</p>;
-}
+/** Models like to write **bold**. */
+const Words = ({ text }: { text: string }) => (
+  <p className="says">{text.split(/\*\*(.+?)\*\*/).map((s, i) => (i % 2 ? <strong key={i}>{s}</strong> : s))}</p>
+);
 
-function PreviewCard({ preview, onYes }: { preview: Preview; onYes?: () => void }) {
-  const { order, safety_receipt: receipt } = preview;
+/** Comes from the server's answer, so it is right even if the model describes the result wrongly. */
+function Outcome({ part, orders, onCancel, onYes }: {
+  part: DynamicToolUIPart; orders: Order[]; onCancel: (id: string) => void; onYes?: () => void;
+}) {
+  const placed = part.state === "output-available" ? (part.output as Partial<Order>) : undefined;
+  if (placed?.order_id && placed.order) {
+    const now = orders.find((o) => o.order_id === placed.order_id);
+    return (
+      <section role="status" className="card placed">
+        <strong className="big">{now?.status === "CANCELLED" ? "Order cancelled" : "Order placed"}</strong>
+        <span>{itemList(placed.order.items)}, {rupees(placed.order.total)}</span>
+        <span>{placed.order.restaurant_name}, {placed.order.eta_minutes} min</span>
+        <a className="button" href={`#orders/${placed.order_id}`}>Track order</a>
+        {now?.can_cancel && <button className="button outline" onClick={() => onCancel(placed.order_id!)}>Cancel order</button>}
+      </section>
+    );
+  }
   return (
-    <section className="preview" aria-label="Order preview">
-      <h3>{order.restaurant_name}</h3>
-      <ul>{order.items.map((i) => <li key={i.dish_id}><span>{i.quantity} × {i.name}</span><span>{rupees(i.line_total)}</span></li>)}</ul>
-      <p className="total"><span>Total</span><span>{rupees(order.total)}</span></p>
-      <p>About {order.eta_minutes} minutes to {order.delivery_address}</p>
-      <h4>Safety receipt</h4>
-      <p>Diet: {receipt.diet}. Avoiding: {receipt.allergens_avoided.join(", ") || "no allergens set"}.</p>
-      <ul>{receipt.dishes.map((d) => <li key={d.dish_id}><span>{d.name}</span><span>Allergens: {d.allergens_listed}</span></li>)}</ul>
-      {[...receipt.warnings, ...preview.extra_confirmation_reasons].map((w) => <p key={w} className="warning">{w}</p>)}
-      {onYes && <button className="primary" onClick={onYes}>Yes, place the order</button>}
+    <section role="status" className="card">
+      <strong className="big">Not ordered yet</strong>
+      <span>{refusal(part)}</span>
+      {onYes && toolError(part)?.extra_confirmation_id && <button className="button" onClick={onYes}>Yes, order it anyway</button>}
     </section>
   );
 }
 
-export function Chat({ id, initial, onToolDone }: { id: string; initial: UIMessage[]; onToolDone: () => void }) {
+const Tick = ({ children }: { children: React.ReactNode }) => <li><Icon name="tick" size={19} />{children}</li>;
+
+function PreviewCard({ preview, budget, fresh, onYes, onMore }: {
+  preview: Preview; budget: number | null; fresh: boolean; onYes?: () => void; onMore?: () => void;
+}) {
+  const { order, safety_receipt: receipt } = preview;
+  const avoided = receipt.allergens_avoided.filter((a) => !receipt.warnings.some((w) => w.includes(plain(a))));
+  return (
+    <section className="card" aria-label="Order preview">
+      <ul className="items">
+        {order.items.map((i) => (
+          <li key={i.dish_id}>
+            <DishArt dish={i.name} />
+            <span><strong>{i.quantity} × {i.name}</strong>
+              Allergens: {receipt.dishes.find((d) => d.dish_id === i.dish_id)?.allergens_listed.replaceAll("_", " ")}</span>
+            {order.items.length > 1 && <span>{rupees(i.line_total)}</span>}
+          </li>
+        ))}
+      </ul>
+      <p>{order.restaurant_name}, {order.eta_minutes} min to {order.delivery_address}</p>
+      <ul className="checks" aria-label="Safety receipt">
+        <Tick>Fits your {dietName(receipt.diet).toLowerCase()} diet</Tick>
+        {avoided.length > 0 && <Tick>No {avoided.map(plain).join(" or ")} listed</Tick>}
+        {budget !== null && order.total <= budget && <Tick>Within your {rupees(budget)} budget</Tick>}
+        {[...receipt.warnings, ...preview.extra_confirmation_reasons].map((w) => <li key={w} className="warning">{w}</li>)}
+      </ul>
+      <p className="total">Total <strong>{rupees(order.total)}</strong></p>
+      {!fresh && <p className="warning">Your cart has changed since this preview.</p>}
+      {fresh && onYes && <button className="button" onClick={onYes}>{YES}</button>}
+      {fresh && onMore && <button className="button outline" onClick={onMore}>Make it two</button>}
+    </section>
+  );
+}
+
+/** Complete carts for a group. The totals come from the server, not from the model. */
+function CartChoices({ carts, onPick }: { carts: SuggestedCart[]; onPick?: (cart: SuggestedCart) => void }) {
+  return (
+    <ul className="choices" aria-label="Carts that fit">
+      {carts.map((c) => (
+        <li key={c.restaurant_id} className="card">
+          <p className="total"><span>{c.restaurant_name}<br />{c.eta_minutes} min</span><strong>{rupees(c.total)}</strong></p>
+          <span>{c.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</span>
+          {onPick && <button className="button outline" onClick={() => onPick(c)}>Choose this</button>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function LiveCart({ cart, reviewing, busy, onSet, onReview }: {
+  cart: Cart; reviewing: boolean; busy: boolean; onSet: (dishId: string, quantity: number) => void; onReview: () => void;
+}) {
+  const count = itemCount(cart.items);
+  return (
+    <section className="live-cart" aria-label="Your cart">
+      <details>
+        <summary>Your cart: {count} {count === 1 ? "item" : "items"}, {rupees(cart.total)}</summary>
+        <p>{cart.restaurant_name}{cart.eta_minutes !== null && `, about ${cart.eta_minutes} min`}</p>
+        <ul>
+          {cart.items.map((i) => (
+            <li key={i.dish_id}>
+              <span>{i.name}<br />{rupees(i.line_total)}</span>
+              <span className="stepper">
+                <button aria-label={`One less ${i.name}`} onClick={() => onSet(i.dish_id, i.quantity - 1)}>−</button>
+                {i.quantity}
+                <button aria-label={`One more ${i.name}`} onClick={() => onSet(i.dish_id, i.quantity + 1)}>+</button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      {cart.over_budget && <p>Over your {rupees(cart.budget!)} budget</p>}
+      {cart.warnings.map((w) => <p key={w}>{w}</p>)}
+      {!reviewing && <button className="button yellow" disabled={busy} onClick={onReview}>Review order</button>}
+    </section>
+  );
+}
+
+const previewIn = (tools: DynamicToolUIPart[]) => tools
+  .filter((p) => p.toolName === "preview_order" && p.state === "output-available" && !toolError(p)).at(-1)?.output as Preview | undefined;
+
+function Message({ message, last, fresh, genie, budget, orders, onCancel }: {
+  message: UIMessage; last: boolean; fresh: boolean; genie: Genie; budget: number | null; orders: Order[]; onCancel: (id: string) => void;
+}) {
+  if (message.role === "user") return <p className="you">{textOf(message)}</p>;
+  const tools = toolsOf(message);
+  const preview = previewIn(tools);
+  const carts = tools.filter((p) => p.toolName === "search_restaurants" && p.state === "output-available" && !toolError(p))
+    .map((p) => (p.output as SearchResult).suggested_carts ?? []).findLast((c) => c.length > 0);
+  const changedCart = tools.some((p) => p.toolName === "add_to_cart");
+  const attempt = tools.filter((p) => p.toolName === "place_order" && p.state.startsWith("output-")).at(-1);
+  const canAnswer = last && !genie.busy;
+  const yes = canAnswer ? () => genie.say(YES) : undefined;
+  const single = preview && itemCount(preview.order.items) === 1;
+  return (
+    <article>
+      {tools.map((part) => <ToolCall key={part.toolCallId} part={part} />)}
+      {textOf(message) && <Words text={textOf(message)} />}
+      {carts && !changedCart && !preview && <CartChoices carts={carts}
+        onPick={canAnswer ? (c) => genie.say(`I'll take the ${rupees(c.total)} cart from ${c.restaurant_name}`) : undefined} />}
+      {attempt && <Outcome part={attempt} orders={orders} onCancel={onCancel} onYes={fresh ? yes : undefined} />}
+      {preview && <PreviewCard preview={preview} budget={budget} fresh={!last || fresh} onYes={yes}
+        onMore={canAnswer && single ? () => genie.say("Make it two") : undefined} />}
+    </article>
+  );
+}
+
+export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
+  genie: Genie; cart: Cart | null; budget: number | null; orders: Order[];
+  onSet: (dishId: string, quantity: number) => void; onCancel: (id: string) => void; onNew: () => void;
+}) {
   const [draft, setDraft] = useState("");
-  const end = useRef<HTMLDivElement>(null);
-  const { messages, sendMessage, status, error } = useChat({
-    id,
-    messages: initial,
-    transport: new DefaultChatTransport({
-      api: "/api/chat",
-      // The server keeps the history, so only the new words are sent.
-      prepareSendMessagesRequest: ({ messages: all }) => ({ body: { id, text: textOf(all.at(-1)!) } }),
-    }),
-  });
-  const busy = status === "submitted" || status === "streaming";
-  const toolsDone = messages.flatMap(toolsOf).filter((p) => p.state === "output-available").length;
+  const [voiceProblem, setVoiceProblem] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const { messages, busy, problem, say } = genie;
 
-  useEffect(onToolDone, [toolsDone, onToolDone]);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, busy]);
+  useEffect(() => {
+    const box = list.current!;
+    const toEnd = () => box.scrollTo({ top: box.scrollHeight });
+    toEnd();
+    // The cart bar below can grow and would otherwise cover the newest reply and its buttons.
+    const resized = new ResizeObserver(toEnd);
+    resized.observe(box);
+    return () => resized.disconnect();
+  }, [messages, busy, problem, voiceProblem]);
 
-  const say = (text: string) => { if (text.trim() && !busy) void sendMessage({ text: text.trim() }); };
   function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -83,39 +192,40 @@ export function Chat({ id, initial, onToolDone }: { id: string; initial: UIMessa
     setDraft("");
   }
 
-  let problem = error?.message;
-  try { problem = JSON.parse(problem ?? "").error.message; } catch { /* Not an API error body. */ }
+  // True while the last reply is already asking for a yes, so the cart bar need not offer a review as well.
+  const lastTools = messages.length === 0 ? [] : toolsOf(messages.at(-1)!);
+  const asking = previewIn(lastTools) !== undefined || lastTools.some((p) => toolError(p)?.extra_confirmation_id);
+  // A yes, first or second, is for the order last shown. If the cart is different now, it must be shown again.
+  const shown = previewIn(messages.flatMap(toolsOf));
+  const fresh = shown === undefined || matchesCart(shown, cart);
 
   return (
-    <section className="chat" aria-label="Chat with Genie">
-      <div className="messages" aria-live="polite">
-        {messages.length === 0 && <div className="empty">
-          <p>What would you like to eat?</p>
-          {SUGGESTIONS.map((s) => <button key={s} onClick={() => say(s)}>{s}</button>)}
-        </div>}
-        {messages.map((message, index) => {
-          const isLast = index === messages.length - 1;
-          const previews = toolsOf(message).filter((p) => p.toolName === "preview_order" && p.state === "output-available" && !errorOf(p));
-          const preview = previews.at(-1)?.output as Preview | undefined;
-          const attempt = toolsOf(message).filter((p) => p.toolName === "place_order" && p.state.startsWith("output-")).at(-1);
-          return (
-            <article key={message.id} className={message.role}>
-              {toolsOf(message).map((part) => <ToolCall key={part.toolCallId} part={part} />)}
-              {attempt && <Outcome part={attempt} />}
-              {textOf(message) && <p>{textOf(message)}</p>}
-              {preview && <PreviewCard preview={preview} onYes={isLast && !busy ? () => say("Yes, place the order") : undefined} />}
-            </article>
-          );
-        })}
-        {busy && <p className="thinking">Genie is working…</p>}
-        {problem && <p role="alert" className="error">{problem}</p>}
-        <div ref={end} />
+    <aside className="chat" aria-label="Chat with Genie">
+      <div className="chat-top">
+        <h2>Ask Genie</h2>
+        {messages.length > 0 && <button className="link" onClick={onNew}>New chat</button>}
       </div>
-      <form onSubmit={submit}>
+      <div className="messages" aria-live="polite" ref={list}>
+        {messages.length === 0 && <div className="starters">
+          <p className="says">What do you feel like eating?</p>
+          {SUGGESTIONS.map((s) => <button key={s} disabled={busy} onClick={() => say(s)}>{s}</button>)}
+        </div>}
+        {messages.map((message, index) => (
+          <Message key={message.id} message={message} last={index === messages.length - 1} fresh={fresh}
+            genie={genie} budget={budget} orders={orders} onCancel={onCancel} />
+        ))}
+        {busy && <p className="thinking">Genie is working…</p>}
+        {voiceProblem && <p role="alert" className="error">{voiceProblem}</p>}
+        {problem && <p role="alert" className="error">{problem}</p>}
+      </div>
+      {cart && cart.items.length > 0 && <LiveCart cart={cart} reviewing={asking && fresh} busy={busy} onSet={onSet}
+        onReview={() => say("Show me my order")} />}
+      <form className="composer" onSubmit={submit}>
         <input aria-label="Message Genie" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000}
-          placeholder="Try: spicy veg dinner under ₹300" />
-        <button className="primary" disabled={busy || !draft.trim()}>Send</button>
+          placeholder={messages.length ? "Something less spicy" : "Spicy veg dinner under ₹300"} />
+        <VoiceButton onText={setDraft} onProblem={setVoiceProblem} />
+        <button aria-label="Send" disabled={busy || !draft.trim()}><Icon name="send" size={24} /></button>
       </form>
-    </section>
+    </aside>
   );
 }

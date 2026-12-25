@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { solveCart, type SolverDish } from "@/core/solver";
+import { REPEAT_PENALTY, solveCart, type SolverDish } from "@/core/solver";
 
 /** Tries every combination, to check the fast solver against. */
 function bruteForce(dishes: SolverDish[], people: number, max: number) {
@@ -13,7 +13,7 @@ function bruteForce(dishes: SolverDish[], people: number, max: number) {
     if (i === dishes.length) return;
     for (let n = 0; n <= left; n += 1) {
       const d = dishes[i]!;
-      walk(i + 1, left - n, score + (n ? n * Math.round(d.rating * 10) - (n - 1) * 3 : 0), total + n * d.price);
+      walk(i + 1, left - n, score + (n ? n * Math.round(d.rating * 10) - (n - 1) * REPEAT_PENALTY : 0), total + n * d.price);
     }
   };
   walk(0, people, 0, 0);
