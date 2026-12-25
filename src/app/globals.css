@@ -105,7 +105,7 @@ fieldset .chips + .field { margin-top: 18px; }
 .live-cart ul { max-height: 30dvh; overflow-y: auto; } .live-cart li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; line-height: 1.3; }
 .live-cart .button { min-height: 46px; } .stepper { display: flex; align-items: center; gap: 12px; font-weight: 700; } .stepper button { width: 44px; height: 44px; border: 2px solid var(--yellow); border-radius: 50%; background: none; color: var(--yellow); font-size: 22px; line-height: 1; }
 .composer { display: flex; gap: 6px; margin: 14px 26px 22px; padding: 5px; border-radius: 30px; background: #fff; color: var(--ink); } .composer input { flex: 1; min-width: 0; height: 50px; padding: 0 18px; border: 0; border-radius: 25px; background: none; }
-.chat-top > span { display: flex; align-items: center; gap: 18px; }
+.chat-top { gap: 12px; white-space: nowrap; } .chat-top h2 { font-size: 26px; } .chat-top > span { display: flex; align-items: center; gap: 14px; }
 .speaker { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 2px solid #8b6f61; border-radius: 20px; background: none; color: #fff; font-size: 15px; font-weight: 600; }
 .speaker.on { border-color: var(--yellow); background: var(--yellow); color: var(--ink); }
 .updates { display: grid; gap: 4px; } .updates li { display: flex; align-items: center; gap: 8px; font-weight: 600; } .updates span { margin-left: auto; font-weight: 400; }

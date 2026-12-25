@@ -4,13 +4,14 @@ import { z } from "zod";
 import { runGenie } from "@/agent/genie";
 import { genieModel } from "@/agent/model";
 import { connectMcp } from "@/agent/tools";
-import { bearerToken, readBody, sessionToken, userRoute } from "@/http/api";
+import { bearerToken, clientIp, readBody, sessionToken, userRoute } from "@/http/api";
 import { chatBody } from "@/http/schemas";
 import { publicProfile } from "@/services/accounts";
 import { loadChat, newMessageId, openChat, saveMessage } from "@/services/chats";
 import { limitRate } from "@/services/limits";
 
 export const maxDuration = 60;
+const DAY = 24 * 60;
 
 /** Our own address. In production it never comes from the request, so a token cannot be sent elsewhere. */
 function mcpUrl(request: Request) {
@@ -26,6 +27,9 @@ export const GET = userRoute(async (request, db, user) => {
 export const POST = userRoute(async (request, db, user) => {
   const { id, text } = await readBody(request, chatBody);
   await limitRate(db, `chat:${user.id}`, 40, 10);
+  // Anyone can open a demo account, so these keep one visitor from using up the AI credit for everyone.
+  await limitRate(db, `chat:${clientIp(request)}`, 250, DAY);
+  await limitRate(db, "chat:everyone", 800, DAY);
   const model = genieModel();
   const history = await openChat(db, user.id, id);
   const message: UIMessage = { id: newMessageId(), role: "user", parts: [{ type: "text", text }] };

@@ -14,14 +14,15 @@ export function report(results: Finished[], when: Date) {
   const output = results.reduce((n, r) => n + r.run.outputTokens, 0);
   const priceIn = Number(process.env.EVAL_PRICE_INPUT);
   const priceOut = Number(process.env.EVAL_PRICE_OUTPUT);
-  const cost = priceIn && priceOut
+  const charged = results.reduce((n, r) => n + (r.run.cost ?? 0), 0);
+  const cost = charged > 0 ? `$${(charged / results.length).toFixed(4)}, as charged by OpenRouter` : priceIn && priceOut
     ? `$${(((input * priceIn + output * priceOut) / 1e6) / Math.max(results.length, 1)).toFixed(4)}`
     : "set EVAL_PRICE_INPUT and EVAL_PRICE_OUTPUT to calculate";
   const failed = results.filter((r) => !r.success);
 
   return `# Eval results
 
-Run on ${when.toISOString().slice(0, 10)} with ${[...new Set(results.map((r) => r.model))].join(", ") || "no model"}.
+Run on ${when.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} with ${[...new Set(results.map((r) => r.model))].join(", ") || "no model"}.
 
 | Measure | Result |
 |---|---|

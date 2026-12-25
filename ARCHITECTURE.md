@@ -17,7 +17,7 @@ flowchart LR
     Services[Services: accounts, catalogue, cart, orders]
     Core[Core rules: pure functions]
   end
-  LLM[Gemini, Groq as backup]
+  LLM[Claude Haiku 5.5, Gemini as backup]
   DB[(Postgres)]
 
   Web -- chat --> Genie
@@ -124,6 +124,7 @@ erDiagram
 | Genie calls `/mcp` over HTTP | It proves the tools are enough for any assistant | A little slower than calling functions |
 | Live tracking by server-sent events that check every 2 seconds | Works on serverless, and browsers reconnect by themselves | Up to 2 seconds late, with one open request per viewer |
 | Rate limits in Postgres | Works across server instances with nothing extra to run | One more query on limited routes |
+| Claude Haiku 5.5 through OpenRouter, with Gemini as backup | About $0.004 per conversation, and one key reaches both | Prompts pass through a third party. Limits per user, address and day protect the credit |
 | Voice from Sarvam, with the browser as backup | Natural Indian speech, and it still talks if the credit runs out | Replies are sent to Sarvam as text. Limits per user, address and day protect the credit |
 | One restaurant per cart | How food delivery works | A mixed craving needs two orders |
 | Embedded Postgres for development and tests | Nothing to install, real SQL in every test | It runs one query at a time, so races are tested on Neon with `npm run check:race` |

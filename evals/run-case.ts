@@ -39,6 +39,11 @@ export async function runCase(db: Db, model: LanguageModel, c: Case): Promise<Ru
     run.modelCalls += steps.length;
     run.inputTokens += usage.inputTokens ?? 0;
     run.outputTokens += usage.outputTokens ?? 0;
+    // OpenRouter reports what each call really cost, in dollars.
+    for (const step of steps) {
+      const { cost } = (step.providerMetadata?.openrouter?.usage ?? {}) as { cost?: number };
+      if (cost !== undefined) run.cost = (run.cost ?? 0) + cost;
+    }
 
     history.push(message, answer!);
     const tools: ToolCall[] = answer!.parts.flatMap((p) => (p.type === "dynamic-tool"

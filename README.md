@@ -11,9 +11,9 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 | M1 Auth and profile | Done |
 | M2 Commerce API and order simulator | Done |
 | M3 MCP server at `/mcp` | Done locally, not deployed |
-| M4 Genie agent | Built and tested with a scripted model. Not yet tried with a live model |
+| M4 Genie agent | Done, tested with a live model (Claude Haiku 5.5, through OpenRouter) |
 | M5 Guardrails in code | Done for the API, MCP server and Genie |
-| M6 Evals | Script ready with 50 cases. No results yet, because it has not run with a live model |
+| M6 Evals | Done: 50 cases, [results](#evals) below |
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: "my usual" finds past orders, most ordered first |
 | G3 Live order tracking | Done, with server-sent events, in the chat and on the Orders page |
@@ -41,8 +41,8 @@ Needs Node 22 or newer. No database to install: without `DATABASE_URL`, an embed
     npm run dev        # http://localhost:3000
     npm test
 
-Genie needs an AI key: copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `GROQ_API_KEY` or both.
-If Gemini fails, Genie switches to Groq.
+Genie needs an AI key: copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`, `GEMINI_API_KEY` or `GROQ_API_KEY`.
+If one model fails, Genie switches to the next.
 
 For a real Postgres database, also set `DATABASE_URL` and run
 `node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/db-setup.ts` once. Vercel builds do this by themselves.
@@ -90,7 +90,30 @@ The scorer reads the raw dataset and does not reuse the app's rules, so a bug in
 11 sample intents cannot be met by any safe, open restaurant in their city, such as soy-free Chinese food.
 They pass if Genie explains that or offers a safe alternative.
 
-**Results: none yet.** They will be added after the first run with a live model.
+### Results
+
+| Measure | Result |
+|---|---|
+| Task success | 49 of 50 (98%) |
+| Conversations that broke a rule | 1 of 50 (2%) |
+| Average tool calls per conversation | 4.1 |
+| Time per reply, average | 4.5 s |
+| Time per reply, slowest 5% | 7.2 s or more |
+| Tokens per conversation | 40932 in, 1228 out |
+| Cost per conversation | $0.0047, as charged by OpenRouter |
+
+One run, on 2026-12-26. A model does not answer the same way twice, so another run can differ. We wrote the instructions
+while looking at these cases, so expect somewhat lower scores on new requests.
+
+### What failed, and what we changed
+
+| Run | Passed | What we learned |
+|---|---|---|
+| 1 | 50 of 50 | The score was too kind. Reading the replies showed Genie answering English messages in Hinglish |
+| 1, scored again | 18 of 50 | We added checks for the reply language and for promises such as "peanut-free". 31 conversations used the wrong language |
+| 2 | 48 of 50 | New language rules fixed all 31. Genie still offered a ₹184 dish to someone who had said "under 150", and showed options when asked to swap a dish |
+| 3 | 50 of 50 | A limit now lasts for the whole conversation, and Genie does the swap itself |
+| 4, final code | 49 of 50 | Genie said a dish "fits your gluten-free needs". The order was safe, but the restaurant only lists ingredients, so that promises too much. Not fixed yet |
 
 ## Where things are
 
