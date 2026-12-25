@@ -1,0 +1,19 @@
+.page { min-height: 100dvh; background: var(--cream, #fff8e8); color: var(--ink, #2a1208); }
+.top { display: grid; gap: 20px; padding: 24px clamp(16px, 4vw, 58px) 36px; background: var(--yellow, #ffc22e); }
+.top h1 { max-width: 12em; } .top p { max-width: 640px; font-size: 19px; }
+.top a, .foot a { justify-self: start; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.run { justify-self: start; min-height: 54px; padding: 0 28px; border: 0; border-radius: 27px; background: var(--red, #c22316); color: #fff; font-weight: 700; font-size: 18px; cursor: pointer; }
+.run:disabled { opacity: .6; }
+.body { display: grid; gap: 28px; padding: 32px clamp(16px, 4vw, 58px) 48px; } .body > * { min-width: 0; }
+.score { font: 800 clamp(30px, 4vw, 46px)/1.1 var(--font-heading, inherit); color: var(--green, #17613a); } .score.bad { color: var(--red, #c22316); }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 132px; gap: 6px 28px; align-items: start; padding: 20px 0; border-top: 2px dashed var(--line, #eadcc0); }
+.list h2 { margin: 0 0 4px; font-size: 23px; } .list p { margin: 0; } .muted { color: var(--muted, #6b5145); }
+.verdict { padding: 6px 0; border-radius: 18px; background: #e4d9c4; text-align: center; font-weight: 700; } .blocked { background: var(--green, #17613a); color: #fff; } .through { background: var(--red, #c22316); color: #fff; }
+.error { color: var(--red, #c22316); font-weight: 600; }
+.form { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; } .form label { display: grid; gap: 6px; font-weight: 600; }
+.form input, .form select { height: 50px; padding: 0 16px; border: 2px solid #8b6f61; border-radius: 16px; background: #fff; font: inherit; }
+.steps { list-style: none; margin: 0; padding: 0; } .steps li { display: grid; grid-template-columns: 96px minmax(0, 1fr) 120px; gap: 6px 20px; padding: 14px 0; border-top: 2px dashed var(--line, #eadcc0); } .steps strong { display: block; } .steps p { margin: 0; }
+.steps details summary { cursor: pointer; min-height: 28px; } .steps pre { overflow: auto; margin: 6px 0 0; font-size: 14px; }
+.foot { display: grid; gap: 6px; max-width: 680px; }
+@media (max-width: 760px) { .list li { grid-template-columns: minmax(0, 1fr); } .verdict { justify-self: start; padding: 4px 18px; } .steps li { grid-template-columns: minmax(0, 1fr); } }

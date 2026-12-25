@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
+    "evals": "node --env-file=.env node_modules/tsx/dist/cli.mjs evals/run.ts",
     "check:race": "node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/race-check.ts",
     "db:setup": "tsx scripts/db-setup.ts"
   },
