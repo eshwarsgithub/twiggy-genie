@@ -28,8 +28,8 @@ export const POST = userRoute(async (request, db, user) => {
   const { id, text } = await readBody(request, chatBody);
   await limitRate(db, `chat:${user.id}`, 40, 10);
   // Anyone can open a demo account, so these keep one visitor from using up the AI credit for everyone.
-  await limitRate(db, `chat:${clientIp(request)}`, 250, DAY);
-  await limitRate(db, "chat:everyone", 800, DAY);
+  await limitRate(db, `chat:${clientIp(request)}`, 150, DAY);
+  await limitRate(db, "chat:everyone", 400, DAY);
   const model = genieModel();
   const history = await openChat(db, user.id, id);
   const message: UIMessage = { id: newMessageId(), role: "user", parts: [{ type: "text", text }] };

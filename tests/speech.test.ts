@@ -27,7 +27,7 @@ it("adds the checked total to a preview and drops symbols", () => {
 it("cuts a long reply after a whole sentence", () => {
   expect(shorten("Short.")).toBe("Short.");
   const long = shorten("This is one sentence. ".repeat(40));
-  expect(long.length).toBeLessThanOrEqual(400);
+  expect(long.length).toBeLessThanOrEqual(250);
   expect(long.endsWith("sentence.")).toBe(true);
 });
 

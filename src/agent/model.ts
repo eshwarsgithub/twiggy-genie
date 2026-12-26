@@ -30,15 +30,17 @@ export function withFallback(models: [LanguageModelV4, ...LanguageModelV4[]]): L
   };
 }
 
-/** One OpenRouter key reaches both, so a problem at one provider does not stop Genie. */
-const OPENROUTER_MODELS = "anthropic/claude-haiku-5.5,google/gemini-3.5-flash-lite";
+/** One OpenRouter key reaches all three, so a problem at one provider does not stop Genie. The last one is free. */
+const OPENROUTER_MODELS = "anthropic/claude-haiku-5.5,google/gemini-3.5-flash-lite,nvidia/nemotron-3.5-super-vl:free";
 
 export function genieModel(): LanguageModelV4 {
   const { OPENROUTER_API_KEY, OPENROUTER_MODEL, GEMINI_API_KEY, GROQ_API_KEY, GEMINI_MODEL, GROQ_MODEL } = process.env;
   const models: LanguageModelV4[] = [];
   if (OPENROUTER_API_KEY) {
     const openrouter = createOpenRouter({ apiKey: OPENROUTER_API_KEY, compatibility: "strict" });
-    for (const id of (OPENROUTER_MODEL || OPENROUTER_MODELS).split(",")) models.push(openrouter.chat(id.trim(), { usage: { include: true } }));
+    for (const id of (OPENROUTER_MODEL || OPENROUTER_MODELS).split(",")) models.push(openrouter.chat(id.trim(), { usage: { include: true },
+      // Each step repeats the instructions and tools. Claude reads repeated text from its cache at a tenth of the price.
+      ...(id.includes("anthropic/") && { cache_control: { type: "ephemeral" as const } }) }));
   }
   if (GEMINI_API_KEY) models.push(createGoogle({ apiKey: GEMINI_API_KEY })(GEMINI_MODEL || "gemini-flash-latest"));
   if (GROQ_API_KEY) models.push(createGroq({ apiKey: GROQ_API_KEY })(GROQ_MODEL || "openai/gpt-oss-120b"));

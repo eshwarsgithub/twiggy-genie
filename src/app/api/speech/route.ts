@@ -10,8 +10,8 @@ export const POST = userRoute(async (request, db, user) => {
   const { text } = await readBody(request, speechBody);
   if (process.env.SARVAM_API_KEY) {
     await limitRate(db, `speech:${user.id}`, 20, 10);
-    await limitRate(db, `speech:${clientIp(request)}`, 40, DAY);
-    await limitRate(db, "speech:everyone", 100, DAY);
+    await limitRate(db, `speech:${clientIp(request)}`, 25, DAY);
+    await limitRate(db, "speech:everyone", 50, DAY);
   }
   return new Response(await speechFor(text), { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
 });

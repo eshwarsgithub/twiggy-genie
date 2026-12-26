@@ -22,7 +22,7 @@ export function spokenReply(message: UIMessage) {
 }
 
 /** Long replies are cut after a whole sentence, so that listening does not take forever. */
-export function shorten(text: string, limit = 400) {
+export function shorten(text: string, limit = 250) {
   if (text.length <= limit) return text;
   const start = text.slice(0, limit);
   const end = Math.max(...[...start.matchAll(/[.!?।](?=\s)/g)].map((m) => m.index + 1), 0);
