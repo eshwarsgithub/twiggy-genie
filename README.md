@@ -4,6 +4,8 @@
 
 Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
+**Live: https://twiggy.veshwar.dev** (no sign-up needed: pick a demo profile)
+
 **The AI understands and explains. Code decides, checks and proves.**
 
 ## Status
@@ -12,7 +14,7 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 |---|---|
 | M1 Auth and profile | Done |
 | M2 Commerce API and order simulator | Done |
-| M3 MCP server at `/mcp` | Done locally, not deployed |
+| M3 MCP server at `/mcp` | Done, live at `https://twiggy.veshwar.dev/mcp` |
 | M4 Genie agent | Done, tested with a live model (Claude Haiku 5.5, through OpenRouter) |
 | M5 Guardrails in code | Done for the API, MCP server and Genie |
 | M6 Evals | Done: 50 cases, [results](#evals) below |
@@ -61,10 +63,10 @@ Result on Neon, 26 December 2026:
 
 ## Get a test token
 
-    curl -X POST http://localhost:3000/api/eval/token -H "Content-Type: application/json" \
+    curl -X POST https://twiggy.veshwar.dev/api/eval/token -H "Content-Type: application/json" \
       -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 
-Send it to `http://localhost:3000/mcp` (Streamable HTTP) as `Authorization: Bearer <token>`.
+Send it to `https://twiggy.veshwar.dev/mcp` (Streamable HTTP) as `Authorization: Bearer <token>`.
 Members create their own token with `POST /api/tokens`.
 
 ## Tools

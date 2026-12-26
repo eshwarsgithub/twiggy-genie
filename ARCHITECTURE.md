@@ -124,6 +124,7 @@ erDiagram
 | Choice | Why | Cost |
 |---|---|---|
 | One Next.js app | One deployment and one set of types for web, API, MCP and agent | Parts cannot be scaled separately |
+| App and database both in Singapore (`vercel.json`) | One tool call makes several database queries, so they must be close together | Further from users outside Asia |
 | Stateless MCP | Any server instance can answer any request, which suits Vercel | The server cannot push messages to clients |
 | Genie calls `/mcp` over HTTP | It proves the tools are enough for any assistant | A little slower than calling functions |
 | Live tracking by server-sent events that check every 2 seconds | Works on serverless, and browsers reconnect by themselves | Up to 2 seconds late, with one open request per viewer |
