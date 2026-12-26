@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RuleError } from "@/core/errors";
 import { parseCity } from "@/core/geo";
+import { MEALS } from "@/core/meals";
 import type { Db } from "@/db/client";
 import type { User } from "@/services/accounts";
 import { changeCart, MAX_QUANTITY, viewCart } from "@/services/cart";
@@ -9,6 +10,7 @@ import { cancelOrder, placeOrder, previewOrder, trackOrder } from "@/services/or
 
 const rupees = z.number().int().nonnegative();
 const allergenList = z.array(z.string().max(40)).max(20);
+const allergenNote = z.string().nullable().describe("How to word allergies to the user. Follow it exactly");
 const vegType = z.enum(["veg", "egg", "nonveg"]);
 
 const restaurant = z.object({
@@ -60,10 +62,11 @@ export const TOOLS: Record<string, Tool> = {
     description:
       "Find restaurants and dishes in the user's city. The user's diet and allergies are always applied. " +
       "Prices are in rupees. For a group or a limit on the whole order, give people and max_order_total: " +
-      "suggested_carts then holds complete carts that fit, already added up. If nothing matches, relax_options says which filter to drop to find safe alternatives.",
+      "suggested_carts then holds complete carts that fit, already added up. If nothing matches, relax_options says which filter to drop to find alternatives that still fit the user's rules.",
     effect: "read",
     aliases: { q: "query", text: "query", veg: "veg_only", price: "max_price", rating: "min_rating", eta: "max_eta_minutes", max_eta: "max_eta_minutes",
-      group_size: "people", max_total: "max_order_total", usual: "ordered_before" },
+      group_size: "people", max_total: "max_order_total", usual: "ordered_before",
+      time_of_day: "meal", meal_type: "meal" },
     input: z.object({
       query: z.string().max(100).optional().describe("Words in the dish or restaurant name, such as 'paneer biryani'"),
       city: z.string().max(40).optional().describe("Must be the city in the user's profile, which is the default"),
@@ -78,14 +81,16 @@ export const TOOLS: Record<string, Tool> = {
       include_closed: z.boolean().optional(),
       limit: z.number().int().min(1).max(20).optional(),
       ordered_before: z.boolean().optional().describe("Only dishes this user ordered before, most ordered first. Use for 'my usual'"),
+      meal: z.enum(["now", ...MEALS]).optional().describe("Puts dishes that suit this meal first and hides nothing. 'now' uses the time in India. Use when the user asks what is good for a time of day"),
       people: z.number().int().min(1).max(20).optional().describe("How many people to feed, one dish each"),
       max_order_total: z.number().positive().optional().describe("Limit for the whole order, such as 800 for 'dinner for 4 under 800'"),
     }),
     output: z.object({
-      city: z.string(), applied_diet: z.string(), applied_allergens: z.array(z.string()),
+      city: z.string(), applied_diet: z.string(), applied_allergens: z.array(z.string()), allergen_note: allergenNote,
+      meal: z.enum(MEALS).nullable().describe("The meal that dishes were sorted for"),
       total_restaurants: z.number().int(),
       restaurants: z.array(restaurant.extend({
-        fastest_eta_minutes: z.number().int(), matching_dish_count: z.number().int(), matching_dishes: z.array(dish),
+        fastest_eta_minutes: z.number().int(), matching_dish_count: z.number().int(), matching_dishes: z.array(dish.extend({ suits_meal: z.boolean().optional() })),
       })),
       suggested_carts: z.array(z.object({
         restaurant_id: z.string(), restaurant_name: z.string(), total: rupees, eta_minutes: z.number().int(),
@@ -116,6 +121,7 @@ export const TOOLS: Record<string, Tool> = {
     output: z.object({
       restaurant,
       dishes: z.array(dish.extend({ can_order: z.boolean(), blocked_reasons: z.array(z.string()) })),
+      allergen_note: allergenNote,
       warnings: z.array(z.string()),
     }),
     run: (db, user, input) => getMenu(db, user, input.restaurant_id, input.exclude_allergens),
@@ -165,7 +171,7 @@ export const TOOLS: Record<string, Tool> = {
       safety_receipt: z.object({
         diet: z.string(), allergens_avoided: z.array(z.string()),
         dishes: z.array(z.object({ dish_id: z.string(), name: z.string(), allergens_listed: z.string() })),
-        warnings: z.array(z.string()),
+        allergen_note: allergenNote, warnings: z.array(z.string()),
       }),
       needs_extra_confirmation: z.boolean(), extra_confirmation_reasons: z.array(z.string()), next_step: z.string(),
     }),
@@ -176,12 +182,13 @@ export const TOOLS: Record<string, Tool> = {
     title: "Place order",
     description:
       "Place the previewed order. Only call this after the user has seen the preview and said yes. " +
-      "Orders above ₹2,000 or over the user's budget are refused the first time: ask the user again, then retry with the extra_confirmation_id.",
+      "Orders above ₹2,000 or over the user's budget are always refused the first time, even after a yes. Never retry in the same turn: " +
+      "ask the user the returned question, wait for a new message that says yes, then retry with the extra_confirmation_id.",
     effect: "destructive",
     aliases: { id: "confirmation_id", confirmation: "confirmation_id" },
     input: z.object({
       confirmation_id: z.string().min(1).max(60).describe("From preview_order"),
-      extra_confirmation_id: z.string().max(60).optional().describe("From the first place_order attempt, after a second yes"),
+      extra_confirmation_id: z.string().max(60).optional().describe("From the refused place_order attempt. Only send it after the user has answered yes to the second question"),
     }),
     output: order,
     run: (db, user, input) => placeOrder(db, user, input.confirmation_id, input.extra_confirmation_id),

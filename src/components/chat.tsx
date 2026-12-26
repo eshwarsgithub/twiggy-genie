@@ -3,13 +3,14 @@
 import type { DynamicToolUIPart, UIMessage } from "ai";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dietName, itemCount, itemList, plain, rupees, type Cart, type Order, type Preview, type SearchResult, type SuggestedCart } from "./api";
+import { mealAt, mealName } from "@/core/meals";
 import { DishArt, Icon } from "./dish";
 import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
 import { STAGES } from "./orders";
 import { allowSound, speak, spokenReply, stopSpeaking } from "./speech";
 import { VoiceButton } from "./voice";
 
-const SUGGESTIONS = ["Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Dinner for 4 under ₹800", "Order me something nice"];
+const SUGGESTIONS = ["What's good right now?", "Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Dinner for 4 under ₹800", "Order me something nice"];
 const WORKING: Record<string, string> = {
   search_restaurants: "Searching restaurants", get_menu: "Reading the menu", add_to_cart: "Changing the cart",
   view_cart: "Looking at the cart", preview_order: "Checking the order", place_order: "Placing the order",
@@ -237,7 +238,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
       </div>
       <div className="messages" aria-live="polite" ref={list}>
         {messages.length === 0 && <div className="starters">
-          <p className="says">What do you feel like eating?</p>
+          <p className="says">It's time for {mealName(mealAt(new Date()))}. What do you feel like eating?</p>
           {SUGGESTIONS.map((s) => <button key={s} disabled={busy} onClick={() => say(s)}>{s}</button>)}
         </div>}
         {messages.map((message, index) => (

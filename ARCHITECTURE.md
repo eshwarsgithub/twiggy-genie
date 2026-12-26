@@ -76,7 +76,8 @@ message is a plain yes straight after a preview, and code fills in the ids. "Yes
 | Allergen in an order | Checked in search, cart, preview and again when ordering | `src/core/policy.ts` |
 | AI loosens the rules | Tool inputs can add allergens or a stricter diet, never remove them. Only the profile page can | `src/services/catalogue.ts`, `cart.ts` |
 | Instructions hidden in restaurant text | Descriptions are never sent to a model | `src/mcp/tools.ts` |
-| Large or over-budget order | A second confirmation id, issued only after the first attempt | `src/services/orders.ts` |
+| Large or over-budget order | A second confirmation id, issued only after the first attempt, with the exact question to ask the user | `src/services/orders.ts` |
+| Assistant says "peanut-free" when the restaurant only lists no peanut | Search, menu and preview results carry a note with the right wording. This guides the assistant and cannot force it | `src/core/policy.ts` |
 | Model claims an order it did not place | The app shows the server's result, not the model's sentence | `src/app`, `src/components` |
 | Faked chat history | The server stores it. The browser sends only the new message | `src/app/api/chat` |
 
@@ -93,6 +94,9 @@ requests must reach a preview.
 
 Arithmetic is not left to the model. For "dinner for 4 under 800", `search_restaurants` returns finished carts from an
 exact solver (`src/core/solver.ts`). It is dynamic programming over the total rating, and is tested against brute force on 300 random menus.
+
+The time is not left to the model either. With `meal: "now"`, code reads the clock in India and sorts dishes that suit the
+meal to the top (`src/core/meals.ts`). It only sorts, so it can never be the reason that nothing is found.
 
 ## Data model
 

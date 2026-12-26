@@ -7,7 +7,7 @@ export const GET = userRoute(async (request, db, user) => {
   const values = [...new URL(request.url).searchParams].map(([key, value]) => {
     if (key === "exclude_allergens") return [key, value.split(",")];
     if (value === "true" || value === "false") return [key, value === "true"];
-    const isText = key === "query" || key === "cuisine" || key === "city";
+    const isText = ["query", "cuisine", "city", "meal"].includes(key);
     return [key, isText || value.trim() === "" ? value : Number(value)];
   });
   return tool.run(db, user, tool.input.parse(Object.fromEntries(values)));

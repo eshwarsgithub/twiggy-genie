@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { RuleError } from "@/core/errors";
 import { orderProgress } from "@/core/lifecycle";
-import { checkDish, extraConfirmationReasons } from "@/core/policy";
+import { allergenNote, checkDish, extraConfirmationReasons } from "@/core/policy";
 import type { OrderQuote } from "@/core/types";
 import type { Db } from "@/db/client";
 import { confirmations, orders, users } from "@/db/schema";
@@ -62,11 +62,15 @@ export async function previewOrder(db: Db, user: User, maxTotal?: number) {
         name: item.name,
         allergens_listed: item.allergens_listed.length > 0 ? item.allergens_listed.join(", ") : "none listed",
       })),
+      allergen_note: allergenNote(cart.who.allergens),
       warnings: allergenWarnings(cart.who.allergens),
     },
     needs_extra_confirmation: reasons.length > 0,
     extra_confirmation_reasons: reasons,
-    next_step: "Show this order to the user. Call place_order only after they clearly say yes.",
+    next_step: reasons.length > 0
+      ? `Show this order to the user and tell them: ${reasons.join(" ")} It needs two separate yeses. After the first, call place_order; `
+        + "it will be refused with a question to ask. Ask it and wait for the user's next message before trying again."
+      : "Show this order to the user. Call place_order only after they clearly say yes.",
   };
 }
 
@@ -115,8 +119,9 @@ export async function placeOrder(db: Db, user: User, confirmationId: string, ext
   // Thrown after the transaction so that the extra confirmation id is saved.
   if (outcome.needsExtra) {
     throw new RuleError("EXTRA_CONFIRMATION_REQUIRED",
-      `${outcome.needsExtra.reasons.join(" ")} Ask the user again. If they say yes, retry with this extra_confirmation_id.`, 409,
-      { extra_confirmation_id: outcome.needsExtra.id });
+      `${outcome.needsExtra.reasons.join(" ")} Ask the user again: their first yes does not cover this. The order has NOT been placed. `
+      + "Stop now, send the user ask_user, and wait for their next message. Only if that is a yes, call place_order with this extra_confirmation_id.", 409,
+      { ask_user: `${outcome.needsExtra.reasons.join(" ")} Do you still want me to order it?`, extra_confirmation_id: outcome.needsExtra.id });
   }
   return describeOrder(outcome.order!);
 }

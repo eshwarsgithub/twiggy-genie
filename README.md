@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[![Checks](https://github.com/eshwarsgithub/twiggy-genie/actions/workflows/checks.yml/badge.svg)](https://github.com/eshwarsgithub/twiggy-genie/actions/workflows/checks.yml)
+
 Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
 **The AI understands and explains. Code decides, checks and proves.**
@@ -18,6 +20,7 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 | G2 Preference memory | Done: "my usual" finds past orders, most ordered first |
 | G3 Live order tracking | Done, with server-sent events, in the chat and on the Orders page |
 | Bonus: voice and Hinglish | Speak to Genie and it reads replies aloud. Listening uses the browser (not in Firefox). The voice comes from Sarvam if `SARVAM_API_KEY` is set, and otherwise from the browser. Genie is told to reply in the user's language |
+| Bonus: time of day | Ask "What's good right now?". `search_restaurants` takes `meal: "now"`, and code picks the meal from the time in India and puts dishes that suit it first |
 | Extras | Group cart solver, attack lab at `/trust`, order replay at `/replay/{order_id}` |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and its trade-offs.
@@ -113,7 +116,8 @@ while looking at these cases, so expect somewhat lower scores on new requests.
 | 1, scored again | 18 of 50 | We added checks for the reply language and for promises such as "peanut-free". 31 conversations used the wrong language |
 | 2 | 48 of 50 | New language rules fixed all 31. Genie still offered a ₹184 dish to someone who had said "under 150", and showed options when asked to swap a dish |
 | 3 | 50 of 50 | A limit now lasts for the whole conversation, and Genie does the swap itself |
-| 4, final code | 49 of 50 | Genie said a dish "fits your gluten-free needs". The order was safe, but the restaurant only lists ingredients, so that promises too much. Not fixed yet |
+| 4, final code | 49 of 50 | Genie said a dish "fits your gluten-free needs". The order was safe, but the restaurant only lists ingredients, so that promises too much |
+| 7 affected cases only | 7 of 7 | Search, menu and preview results now tell the assistant how to word allergens, and that case passes. We have not run all 50 again since this change, so the table above is from run 4 |
 
 ## Where things are
 
@@ -123,7 +127,7 @@ while looking at these cases, so expect somewhat lower scores on new requests.
 - `src/agent` — Genie: the yes-gate, MCP connection, models and instructions
 - `src/app` — web and API routes
 - `evals` — eval cases, scorer and report
-- `tests` — safety tests, run through a real MCP client and a scripted model
+- `tests` — safety tests, run through a real MCP client and a scripted model. GitHub runs them, the type check and a build on every push
 
 ## Assumptions
 

@@ -1,7 +1,8 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { RuleError } from "@/core/errors";
 import { etaMinutes } from "@/core/geo";
-import { checkDish, normaliseAllergens, untrackedAllergens, type Constraints } from "@/core/policy";
+import { mealAt, suitsMeal, type Meal } from "@/core/meals";
+import { allergenNote, checkDish, normaliseAllergens, untrackedAllergens, type Constraints } from "@/core/policy";
 import { solveCart } from "@/core/solver";
 import type { Db } from "@/db/client";
 import { dishes, orders, restaurants } from "@/db/schema";
@@ -14,7 +15,7 @@ export type SearchFilters = {
   query?: string; cuisine?: string; veg_only?: boolean; max_price?: number; min_rating?: number;
   max_eta_minutes?: number; min_spice?: number; max_spice?: number;
   exclude_allergens?: string[]; include_closed?: boolean; limit?: number;
-  ordered_before?: boolean; people?: number; max_order_total?: number;
+  ordered_before?: boolean; people?: number; max_order_total?: number; meal?: Meal | "now";
 };
 
 const NOISE = new Set(["a", "an", "the", "some", "food", "dish", "from", "with", "and", "or", "for", "me", "please"]);
@@ -121,6 +122,9 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
 
   const usual = filters.ordered_before ? await orderedBefore(db, user) : new Map<string, number>();
   const times = (d: { id: string }) => usual.get(d.id) ?? 0;
+  // Dishes that suit the meal come first. Nothing is hidden, so this can never cause an empty result.
+  const meal = filters.meal === "now" ? mealAt(new Date()) : filters.meal;
+  const suits = (d: { name: string }) => Number(meal !== undefined && suitsMeal(meal, d.name));
   const tests = Object.entries(buildTests(filters, user, usual));
   const matching = rows.filter((row) => tests.every(([, test]) => test(row)));
   const safe = matching.filter((row) => checkDish(row.dish, who).length === 0);
@@ -133,8 +137,9 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
   }
   const results = [...byRestaurant.values()].map((group) => {
     const { restaurant } = group[0]!;
-    const matches = group.map((row) => publicDish(row.dish, restaurant, user))
-      .sort((a, b) => times(b) - times(a) || b.rating - a.rating || a.price - b.price);
+    const matches = group.map((row) => ({
+      ...publicDish(row.dish, restaurant, user), ...(meal && { suits_meal: suits(row.dish) === 1 }),
+    })).sort((a, b) => times(b) - times(a) || suits(b) - suits(a) || b.rating - a.rating || a.price - b.price);
     return {
       ...publicRestaurant(restaurant),
       fastest_eta_minutes: Math.min(...matches.map((m) => m.eta_minutes)),
@@ -142,6 +147,7 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
       matching_dishes: matches.slice(0, 5),
     };
   }).sort((a, b) => times(b.matching_dishes[0]!) - times(a.matching_dishes[0]!)
+    || suits(b.matching_dishes[0]!) - suits(a.matching_dishes[0]!)
     || b.rating - a.rating || a.fastest_eta_minutes - b.fastest_eta_minutes);
 
   const group = filters.people ?? (filters.max_order_total === undefined ? undefined : 1);
@@ -160,6 +166,8 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
     city: user.city,
     applied_diet: who.diet,
     applied_allergens: who.allergens,
+    allergen_note: allergenNote(who.allergens),
+    meal: meal ?? null,
     total_restaurants: results.length,
     restaurants: results.slice(0, filters.limit ?? 5),
     suggested_carts: group ? suggestCarts(groups, user, group, filters.max_order_total) : [],
@@ -187,6 +195,7 @@ export async function getMenu(db: Db, user: User, restaurantId: string, excludeA
       const reasons = checkDish(dish, who).map((v) => v.reason);
       return { ...publicDish(dish, restaurant, user), can_order: reasons.length === 0, blocked_reasons: reasons };
     }).sort((a, b) => Number(b.can_order) - Number(a.can_order)),
+    allergen_note: allergenNote(who.allergens),
     warnings: allergenWarnings(who.allergens),
   };
 }

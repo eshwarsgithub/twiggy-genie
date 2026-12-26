@@ -240,9 +240,24 @@ describe("order gate", () => {
       expect((await call("place_order", { confirmation_id: id, extra_confirmation_id: "yes" })).code)
         .toBe("EXTRA_CONFIRMATION_REQUIRED");
       const refused = await call("place_order", { confirmation_id: id });
+      expect(refused.data.error.message).toContain("NOT been placed");
+      expect(refused.data.error.ask_user).toMatch(/₹\d+.*\?$/);
+      expect(preview.next_step).toContain("two separate yeses");
       const extra = refused.data.error.extra_confirmation_id;
       expect((await call("place_order", { confirmation_id: id, extra_confirmation_id: extra })).ok).toBe(true);
     }
+  });
+
+  it("tells assistants not to promise more than the restaurant lists", async () => {
+    const dish = pick("Bengaluru", (d) => d.allergens.length === 0);
+    const { call, preview } = await previewed({ ...anyone, allergens: ["peanut", "sesame"] }, dish.id);
+    const notes = [preview.safety_receipt.allergen_note, (await call("search_restaurants")).data.allergen_note,
+      (await call("get_menu", { restaurant_id: "R001" })).data.allergen_note];
+    for (const note of notes) {
+      expect(note).toContain('never "peanut-free"');
+      expect(note).not.toContain("sesame"); // Not reported by restaurants at all, so a separate warning covers it.
+    }
+    expect((await (await connect(anyone)).call("search_restaurants")).data.allergen_note).toBeNull();
   });
 
   it("respects a limit given for one order", async () => {

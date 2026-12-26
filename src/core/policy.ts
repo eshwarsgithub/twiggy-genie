@@ -85,6 +85,14 @@ export function untrackedAllergens(allergens: string[]): string[] {
   return allergens.filter((a) => !(ALLERGENS as readonly string[]).includes(a));
 }
 
+/** Sent with every list of dishes, because assistants like to turn "none listed" into "peanut-free". */
+export function allergenNote(allergens: string[]): string | null {
+  const listed = allergens.filter((a) => (ALLERGENS as readonly string[]).includes(a)).map((a) => a.replace(/_/g, " "));
+  if (listed.length === 0) return null;
+  return `Dishes this user can order have no ${listed.join(" or ")} listed by the restaurant. That is not a guarantee. `
+    + `Say "no ${listed[0]} listed", never "${listed[0]}-free" or "safe for your allergy".`;
+}
+
 export function extraConfirmationReasons(total: number, budget: number | null): string[] {
   const reasons: string[] = [];
   if (total > EXTRA_CONFIRMATION_ABOVE) reasons.push(`The total of ₹${total} is above ₹${EXTRA_CONFIRMATION_ABOVE}.`);

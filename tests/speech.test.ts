@@ -12,7 +12,7 @@ const reply = (text: string, ...tools: object[]) =>
 const order = { restaurant_name: "Royal Darbar", total: 1485, items: [{ name: "Pav Bhaji", quantity: 3 }] };
 
 it("says the server's result, even when the model claims something else", () => {
-  const refused = tool("place_order", { error: { message: "The total is above ₹2,000. Ask the user again.", extra_confirmation_id: "x" } });
+  const refused = tool("place_order", { error: { message: "The total is above ₹2,000. Ask the user again: their first yes does not cover this. The order has NOT been placed.", extra_confirmation_id: "x" } });
   expect(spokenReply(reply("Done! Your order is placed.", refused)))
     .toBe("Not ordered yet. The total is above 2000 rupees. Should I order it anyway?");
   expect(spokenReply(reply("Done!", tool("place_order", { order_id: "ord_1", order }))))
