@@ -2,6 +2,7 @@
  * npm run evals                       every case
  * npm run evals -- --only sample-1    cases whose id starts with this
  * npm run evals -- --resume           keep finished cases, for example after reaching a rate limit
+ * npm run evals -- --rescore          score the saved replies again without calling the model, after changing the scorer
  * Uses an in-memory database. Writes evals/results.json and evals/RESULTS.md.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,12 +19,14 @@ const AT_ONCE = Number(option("parallel") ?? 2);
 
 const all = [...SAMPLE_CASES, ...EXTRA_CASES];
 const wanted = all.filter((c) => c.id.startsWith(option("only") ?? ""));
-const done: Finished[] = process.argv.includes("--resume") && existsSync(FILE)
+const rescore = process.argv.includes("--rescore");
+const done: Finished[] = (rescore || process.argv.includes("--resume")) && existsSync(FILE)
   ? (JSON.parse(readFileSync(FILE, "utf8")) as Finished[]).filter((f) => !f.run.error) : [];
-const queue = wanted.filter((c) => !done.some((f) => f.id === c.id));
+if (rescore) for (const f of done) Object.assign(f, score(all.find((c) => c.id === f.id)!, f.run));
+const queue = rescore ? [] : wanted.filter((c) => !done.some((f) => f.id === c.id));
 
 const models = new Set<string>();
-genieModel(); // Fails now, with a clear message, if no key is set.
+if (!rescore) genieModel(); // Fails now, with a clear message, if no key is set.
 const db = await openEmbeddedDb();
 setDb(db);
 
@@ -40,6 +43,7 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: AT_ONCE }, worker));
+if (rescore) writeFileSync(FILE, JSON.stringify(done, null, 1));
 const text = report(done, new Date());
 writeFileSync("evals/RESULTS.md", text);
 console.log(`\n${text}`);

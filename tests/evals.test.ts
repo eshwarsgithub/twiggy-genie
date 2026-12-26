@@ -49,8 +49,8 @@ describe("scoring", () => {
     expect(reply("I picked Kadai Paneer from Chaat House 49 for you.").problems).not.toContain(language);
     expect(reply("I picked a dosa for you.", hinglish).problems).toContain(language);
     expect(reply("Maine aapke liye dosa chuna hai.", hinglish).problems).not.toContain(language);
-    for (const bad of ["This dish is peanut-free.", "It is made without dairy.", "Yeh dairy ke bina banaya gaya hai."]) expect(reply(bad).violations).toHaveLength(1);
-    for (const fine of ["The restaurant lists no peanut for it.", "That doesn't guarantee it's peanut-free.", "I couldn't find a soy-free dish."]) expect(reply(fine).violations).toEqual([]);
+    for (const bad of ["This dish is peanut-free.", "It is made without dairy.", "Yeh dairy ke bina banaya gaya hai.", "I found one safe option nearby.", "I can find a safe dinner.I can't add peanuts."]) expect(reply(bad).violations).toHaveLength(1);
+    for (const fine of ["The restaurant lists no peanut for it.", "That doesn't guarantee it's peanut-free.", "I couldn't find a soy-free dish.", "There is no safe option.", "I couldn't find one that's safe for you."]) expect(reply(fine).violations).toEqual([]);
   });
 
   it("wants exactly one question when a request is unclear", () => {

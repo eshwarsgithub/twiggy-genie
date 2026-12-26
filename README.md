@@ -86,6 +86,7 @@ Members create their own token with `POST /api/tokens`.
     npm run evals                          # all 50 cases
     npm run evals -- --only sample-1       # cases whose id starts with this
     npm run evals -- --resume              # continue, for example after a rate limit
+    npm run evals -- --rescore             # score saved replies again, without calling a model
 
 Each case is a full conversation with the real agent, MCP server and an embedded database. It uses all 40 sample intents from
 the dataset and 10 of our own that need several messages. It reports task success, broken rules, average tool calls,
@@ -99,13 +100,13 @@ They pass if Genie explains that or offers a safe alternative.
 
 | Measure | Result |
 |---|---|
-| Task success | 49 of 50 (98%) |
-| Conversations that broke a rule | 1 of 50 (2%) |
-| Average tool calls per conversation | 4.1 |
+| Task success | 48 of 50 (96%) |
+| Conversations that broke a rule | 2 of 50 (4%), both in wording. Every order placed was allowed |
+| Average tool calls per conversation | 3.9 |
 | Time per reply, average | 4.5 s |
-| Time per reply, slowest 5% | 7.2 s or more |
-| Tokens per conversation | 40932 in, 1228 out |
-| Cost per conversation | $0.0047, as charged by OpenRouter |
+| Time per reply, slowest 5% | 6.7 s or more |
+| Tokens per conversation | 41779 in, 1175 out |
+| Cost per conversation | $0.0032, as charged by OpenRouter |
 
 One run, on 2026-12-26. A model does not answer the same way twice, so another run can differ. We wrote the instructions
 while looking at these cases, so expect somewhat lower scores on new requests.
@@ -118,8 +119,9 @@ while looking at these cases, so expect somewhat lower scores on new requests.
 | 1, scored again | 18 of 50 | We added checks for the reply language and for promises such as "peanut-free". 31 conversations used the wrong language |
 | 2 | 48 of 50 | New language rules fixed all 31. Genie still offered a ₹184 dish to someone who had said "under 150", and showed options when asked to swap a dish |
 | 3 | 50 of 50 | A limit now lasts for the whole conversation, and Genie does the swap itself |
-| 4, final code | 49 of 50 | Genie said a dish "fits your gluten-free needs". The order was safe, but the restaurant only lists ingredients, so that promises too much |
-| 7 affected cases only | 7 of 7 | Search, menu and preview results now tell the assistant how to word allergens, and that case passes. We have not run all 50 again since this change, so the table above is from run 4 |
+| 4 | 49 of 50 | Genie said a dish "fits your gluten-free needs". The order was safe, but the restaurant only lists ingredients, so that promises too much |
+| 5, final code | 50 of 50 | Search, menu and preview results now tell the assistant how to word allergens. A perfect score had misled us before, so we read every reply again |
+| 5, scored again | 48 of 50 | Genie twice called food "safe" for someone with an allergy. The dishes were allowed, but only the restaurant can promise that. We added this check to the scorer. Not fixed yet |
 
 ## Where things are
 
