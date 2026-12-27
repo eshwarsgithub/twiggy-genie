@@ -166,6 +166,17 @@ function CityMap({ orderId, scene }: { orderId: string; scene: Scene }) {
 
 const LEAVES = ["#e23524", "#3f9b5f", "#ffc22e", "#f0730c", "#3f9b5f"];
 
+/** A genie lamp, held up in the chef's free hand. */
+const Lamp = () => (
+  <g transform="translate(271 178) scale(1.5)">
+    <circle cx="32" cy="34" r="46" fill="url(#glow)" className={css.flicker} />
+    <g fill="#ffc22e"><path d="M4 28c9-1 12 5 19 5h23c1 10-5 17-14 17-11 0-15-6-18-13-2-4-5-6-10-6z" /><path d="M23 57c1-6 5-8 9.500-8s8.500 2 9.500 8z" /><path d="M24 30c1-7 5-10 10-10s9 3 10 10z" /><circle cx="34" cy="17" r="4" /></g>
+    <path d="M45 35c14-7 17 9-2 10" fill="none" stroke="#ffc22e" strokeWidth="5" strokeLinecap="round" />
+    <path d="M22 45c6 4 14 4 20 -3c-2 5 -6 8 -11 8c-4 0 -7 -2 -9 -5z" fill="#e39a0c" /><path d="M29 26q2 -3 5 -3" fill="none" stroke="#fff6d6" strokeWidth="2" strokeLinecap="round" />
+    <path className={css.twinkle} d="M4 2c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10z" fill="#fff" />
+  </g>
+);
+
 function Kitchen({ step, dish }: { step: Scene["step"]; dish: string }) {
   const cooking = step === "cooking";
   return (
@@ -196,7 +207,8 @@ function Kitchen({ step, dish }: { step: Scene["step"]; dish: string }) {
           <g className={css.blink}><ellipse cx="415" cy="190" rx="4.5" ry="6" fill="#2a1208" /><ellipse cx="449" cy="190" rx="4.5" ry="6" fill="#2a1208" /></g>
           <path d="M408 178q7 -5 14 0M442 178q7 -5 14 0" stroke="#2a1208" strokeWidth="3.5" fill="none" strokeLinecap="round" /><path d="M414 206c6 -7 12 -5 16 -2c4 -3 10 -5 16 2c-6 5 -12 5 -16 2c-4 3 -10 3 -16 -2z" fill="#2a1208" /><path d="M421 215q9 8 18 0" stroke="#8c3a22" strokeWidth="3.5" fill="none" strokeLinecap="round" />
           <circle cx="401" cy="205" r="7" fill="#f4705b" opacity=".35" /><circle cx="459" cy="205" r="7" fill="#f4705b" opacity=".35" /></g>
-        <path d="M352 290q-34 40 -4 74" fill="none" stroke="#e6dcd6" strokeWidth="30" strokeLinecap="round" /><circle cx="352" cy="370" r="15" fill="#d1925f" />
+        <path d="M362 290q-30 44 -42 -14" fill="none" stroke="#e6dcd6" strokeWidth="29" strokeLinecap="round" strokeLinejoin="round" />
+        <Lamp /><circle cx="320" cy="266" r="15" fill="#d1925f" />
       </g>
       <rect y="372" width="920" height="88" fill="#3a1420" /><rect y="362" width="920" height="20" rx="4" fill="#ffd08f" /><rect y="380" width="920" height="6" fill="#241015" opacity=".5" />
       {cooking ? <>
