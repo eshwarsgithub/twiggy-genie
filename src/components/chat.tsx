@@ -7,7 +7,7 @@ import { mealAt, mealName } from "@/core/meals";
 import { DishArt, Icon } from "./dish";
 import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
 import { STAGES } from "./orders";
-import { allowSound, speak, spokenReply, stopSpeaking } from "./speech";
+import { allowSound, speak, spokenReply, stopSpeaking, type VoiceState } from "./speech";
 import { VoiceButton } from "./voice";
 
 const SUGGESTIONS = ["What's good right now?", "Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Dinner for 4 under ₹800", "Order me something nice"];
@@ -184,19 +184,28 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
   const list = useRef<HTMLDivElement>(null);
   const { messages, busy, problem, say } = genie;
 
-  // Speaking to Genie turns its voice on. Replies from before a reload are not read out.
+  // Speaking to Genie turns its voice on.
   const [aloud, setAloud] = useState(false);
+  const [voice, setVoice] = useState<VoiceState>("off");
   const wasBusy = useRef(false);
   useEffect(() => {
     const last = messages.at(-1);
-    if (wasBusy.current && !busy && aloud && !problem && last?.role === "assistant") void speak(spokenReply(last));
+    if (wasBusy.current && !busy && aloud && !problem && last?.role === "assistant") void speak(spokenReply(last), setVoice);
     wasBusy.current = busy;
   }, [busy, aloud, problem, messages]);
   useEffect(() => stopSpeaking, []);
   function toggleVoice() {
-    stopSpeaking();
-    if (!aloud) allowSound();
+    hush();
     setAloud(!aloud);
+    if (aloud) return;
+    allowSound();
+    // Read the reply on screen now. Otherwise the button seems to do nothing until the next one.
+    const last = messages.at(-1);
+    if (!busy && !problem && last?.role === "assistant") void speak(spokenReply(last), setVoice);
+  }
+  function hush() {
+    stopSpeaking();
+    setVoice("off");
   }
 
   // Each new status of an order makes its card longer.
@@ -210,7 +219,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
     const resized = new ResizeObserver(toEnd);
     resized.observe(box);
     return () => resized.disconnect();
-  }, [messages, busy, problem, voiceProblem, updates]);
+  }, [messages, busy, problem, voiceProblem, voice, updates]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -231,8 +240,8 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
       <div className="chat-top">
         <h2>Ask Genie</h2>
         <span>
-          <button className={`speaker ${aloud ? "on" : ""}`} aria-pressed={aloud} onClick={toggleVoice}>
-            <Icon name="sound" size={22} />Read aloud</button>
+          <button className={`speaker ${aloud ? "on" : ""}`} aria-pressed={aloud} aria-label="Read aloud" onClick={toggleVoice}>
+            <Icon name="sound" size={22} />{!aloud ? "Read aloud" : voice === "loading" ? "Loading…" : voice === "speaking" ? "Speaking…" : "Voice on"}</button>
           {messages.length > 0 && <button className="link" onClick={onNew}>New chat</button>}
         </span>
       </div>
@@ -247,6 +256,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
         ))}
         {busy && <p className="thinking">Genie is working…</p>}
         {voiceProblem && <p role="alert" className="error">{voiceProblem}</p>}
+        {voice === "failed" && <p role="alert" className="error">Your browser couldn't play the voice. The reply is above.</p>}
         {problem && <p role="alert" className="error">{problem}</p>}
       </div>
       {cart && cart.items.length > 0 && <LiveCart cart={cart} reviewing={asking && fresh} busy={busy} onSet={onSet}
@@ -254,7 +264,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
       <form className="composer" onSubmit={submit}>
         <input aria-label="Message Genie" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000}
           placeholder={messages.length ? "Something less spicy" : "Spicy veg dinner under ₹300"} />
-        <VoiceButton onStart={() => { stopSpeaking(); allowSound(); setAloud(true); }} onText={setDraft} onProblem={setVoiceProblem} />
+        <VoiceButton onStart={() => { hush(); allowSound(); setAloud(true); }} onText={setDraft} onProblem={setVoiceProblem} />
         <button aria-label="Send" disabled={busy || !draft.trim()}><Icon name="send" size={24} /></button>
       </form>
     </aside>

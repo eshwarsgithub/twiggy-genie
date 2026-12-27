@@ -48,7 +48,11 @@ export function stopSpeaking() {
   if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 }
 
-async function speakNaturally(text: string, signal: AbortSignal) {
+/** What the voice is doing, so that the user can see it even when their speakers are off. */
+export type VoiceState = "off" | "loading" | "speaking" | "failed";
+type Report = (state: VoiceState) => void;
+
+async function speakNaturally(text: string, signal: AbortSignal, report: Report) {
   const response = await fetch("/api/speech", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal,
   });
@@ -57,28 +61,35 @@ async function speakNaturally(text: string, signal: AbortSignal) {
   const url = URL.createObjectURL(await response.blob());
   if (signal.aborted) return URL.revokeObjectURL(url);
   player ??= new Audio();
-  player.onended = () => URL.revokeObjectURL(url);
+  player.onended = () => { URL.revokeObjectURL(url); report("off"); };
   player.src = url;
   await player.play();
+  report("speaking");
 }
 
-function speakWithBrowser(text: string) {
-  if (!window.speechSynthesis) return;
+function speakWithBrowser(text: string, report: Report) {
+  if (!window.speechSynthesis) return report("failed");
   const speech = new SpeechSynthesisUtterance(text);
   speech.lang = /\p{Script=Devanagari}/u.test(text) ? "hi-IN" : "en-IN";
+  speech.onstart = () => report("speaking");
+  speech.onend = () => report("off");
+  speech.onerror = () => report("failed");
   window.speechSynthesis.speak(speech);
 }
 
 /** Uses the natural voice, or the browser's own voice if that fails for any reason. */
-export async function speak(reply: string) {
+export async function speak(reply: string, onState: Report = () => {}) {
   stopSpeaking();
   const text = shorten(reply);
   if (!text) return;
   const { signal } = (current = new AbortController());
+  // A reply that was stopped must not change what is shown for the next one.
+  const report: Report = (state) => { if (!signal.aborted) onState(state); };
+  report("loading");
   if (natural) {
     try {
-      return await speakNaturally(text, signal);
+      return await speakNaturally(text, signal, report);
     } catch { /* The browser's voice takes over below. */ }
   }
-  if (!signal.aborted) speakWithBrowser(text);
+  if (!signal.aborted) speakWithBrowser(text, report);
 }

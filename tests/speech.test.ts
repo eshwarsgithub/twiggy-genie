@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/speech/route";
-import { shorten, spokenReply } from "@/components/speech";
+import { shorten, speak, spokenReply } from "@/components/speech";
 import { openEmbeddedDb, setDb } from "@/db/client";
 import { connect } from "./helpers";
 
@@ -83,4 +83,22 @@ describe("natural voice", () => {
     expect(last).toBe(429);
     expect(calls.mock.calls.length).toBeLessThanOrEqual(20);
   });
+});
+
+it("reports when it loads, speaks and ends, and says so when no voice works", async () => {
+  class FakeAudio { src = ""; onended = () => {}; pause() {} play() { players.push(this); return Promise.resolve(); } }
+  const players: FakeAudio[] = [];
+  vi.stubGlobal("Audio", FakeAudio);
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("mp3")));
+  const states: string[] = [];
+  await speak("Hello.", (s) => states.push(s));
+  expect(states).toEqual(["loading", "speaking"]);
+  players.at(-1)!.onended();
+  expect(states.at(-1)).toBe("off");
+
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
+  await speak("Hello again.", (s) => states.push(s));
+  expect(states.slice(-2)).toEqual(["loading", "failed"]);
+  vi.unstubAllGlobals();
 });
