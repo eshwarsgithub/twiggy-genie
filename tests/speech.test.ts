@@ -5,6 +5,14 @@ import { shorten, spokenReply } from "@/components/speech";
 import { openEmbeddedDb, setDb } from "@/db/client";
 import { connect } from "./helpers";
 
+/** Next's cache only works inside a running server. Like the real one, it keeps nothing when the function fails. */
+const kept = new Map<string, unknown>();
+vi.mock("next/cache", () => ({ unstable_cache: (run: () => Promise<unknown>, keys: string[]) => async () => {
+  const key = JSON.stringify(keys);
+  if (!kept.has(key)) kept.set(key, await run());
+  return kept.get(key);
+} }));
+
 const tool = (toolName: string, output: object) =>
   ({ type: "dynamic-tool", toolName, toolCallId: toolName, state: "output-available", input: {}, output });
 const reply = (text: string, ...tools: object[]) =>
@@ -37,7 +45,7 @@ describe("natural voice", () => {
     setDb(await openEmbeddedDb());
     ({ token } = await connect({ diet: "veg", allergens: [], city: "Delhi" }));
   });
-  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  afterEach(() => { kept.clear(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   const say = (text: string, bearer = token) => POST(new Request("http://twiggy.test/api/speech", {
     method: "POST", headers: { Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ text }),
@@ -79,9 +87,21 @@ describe("natural voice", () => {
     expect((await say("x".repeat(401))).status).toBe(400);
     expect(calls).not.toHaveBeenCalled();
     let last = 200;
-    for (let i = 0; i < 21; i += 1) last = (await say("Hello")).status;
+    for (let i = 0; i < 21; i += 1) last = (await say(`Hello ${i}`)).status;
     expect(last).toBe(429);
     expect(calls.mock.calls.length).toBeLessThanOrEqual(20);
+    expect((await say("Hello 0")).status).toBe(200); // Already paid for, so the limit does not matter.
+  });
+
+  it("pays once for a sentence, whoever asks, and does not keep a failure", async () => {
+    sarvam(() => new Response("busy", { status: 500 }));
+    const { token: other } = await connect({ diet: "jain", allergens: [], city: "Mumbai" });
+    expect((await say("Order placed.", other)).status).toBe(502);
+    const calls = sarvam(() => new Response("mp3 bytes"));
+    expect(await (await say("Order placed.", other)).text()).toBe("mp3 bytes");
+    const { token: third } = await connect({ diet: "veg", allergens: [], city: "Pune" });
+    expect(await (await say("Order placed.", third)).text()).toBe("mp3 bytes");
+    expect(calls).toHaveBeenCalledTimes(1);
   });
 });
 

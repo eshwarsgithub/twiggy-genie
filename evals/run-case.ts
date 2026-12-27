@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readUIMessageStream, toUIMessageStream, type LanguageModel, type UIMessage } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
+import { readUIMessageStream, toUIMessageStream, type UIMessage } from "ai";
 import { eq } from "drizzle-orm";
 import { pendingApproval } from "../src/agent/gate";
 import { runGenie } from "../src/agent/genie";
@@ -16,7 +17,7 @@ const MAX_TURNS = 5;
 const DECIDE = "You choose. Please get the order ready for me to confirm.";
 
 /** Runs one conversation with the real agent, MCP server and database. Only the web page is left out. */
-export async function runCase(db: Db, model: LanguageModel, c: Case): Promise<Run> {
+export async function runCase(db: Db, model: LanguageModelV4, c: Case): Promise<Run> {
   const user = await createEvalUser(db, c.profile);
   const { token } = await issueToken(db, user.id, "mcp");
   const mcp = await connectMcp("http://evals.local/mcp", token, async (url, init) =>
@@ -36,7 +37,7 @@ export async function runCase(db: Db, model: LanguageModel, c: Case): Promise<Ru
     if (failure) throw failure;
     run.seconds += (performance.now() - started) / 1000;
     const [usage, steps] = await Promise.all([result.usage, result.steps]);
-    run.modelCalls += steps.length;
+    run.modelCalls += steps.filter((s) => s.usage.inputTokens).length; // Code places an order after a yes, without a model.
     run.inputTokens += usage.inputTokens ?? 0;
     run.outputTokens += usage.outputTokens ?? 0;
     // OpenRouter reports what each call really cost, in dollars.

@@ -1,6 +1,8 @@
-import { convertToModelMessages, isStepCount, streamText, type LanguageModel, type UIMessage } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
+import { convertToModelMessages, isStepCount, streamText, type UIMessage } from "ai";
 import { mealAt, mealName } from "@/core/meals";
 import { approvalFor } from "./gate";
+import { chatLanguage, placeByCode } from "./place-by-code";
 import { toolsForTurn, type McpConnection } from "./tools";
 
 const MAX_STEPS = 10;
@@ -51,15 +53,20 @@ function recent(messages: UIMessage[]) {
   return slice.slice(Math.max(start, 0));
 }
 
+/** The language to answer in if code can handle this message without AI: a plain yes to the order just shown. */
+const codeCanPlace = (history: UIMessage[], userText: string) => (approvalFor(history, userText) ? chatLanguage(history) : null);
+export const needsModel = (history: UIMessage[], userText: string) => codeCanPlace(history, userText) === null;
+
 export async function runGenie(options: {
-  model: LanguageModel; mcp: McpConnection; profile: Profile; history: UIMessage[]; message: UIMessage; userText: string;
+  model: LanguageModelV4; mcp: McpConnection; profile: Profile; history: UIMessage[]; message: UIMessage; userText: string;
 }) {
   const { model, mcp, profile, history, message, userText } = options;
   const approval = approvalFor(history, userText);
   const cart = await mcp.call("view_cart");
+  const language = codeCanPlace(history, userText);
 
   return streamText({
-    model,
+    model: language ? placeByCode(model, language) : model,
     instructions: instructions(profile, cart, approval !== null),
     messages: await convertToModelMessages(recent([...history, message]), { ignoreIncompleteToolCalls: true }),
     tools: toolsForTurn(mcp, approval),

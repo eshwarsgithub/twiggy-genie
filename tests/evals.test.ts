@@ -96,7 +96,7 @@ describe("running a conversation", () => {
     const c = sample(1);
     const result = await runCase(db, scripted([["add_to_cart", { dish_id: dish.id }], ["preview_order", {}], "Shall I place it?", ["place_order", {}], "Placed."]), c);
     expect(result.error).toBeUndefined();
-    expect(result).toMatchObject({ modelCalls: 5, inputTokens: 50, outputTokens: 25 });
+    expect(result).toMatchObject({ modelCalls: 3, inputTokens: 30, outputTokens: 15 });
     expect(result.turns.map((t) => t.user)).toEqual([c.turns[0], "yes"]);
     expect(score(c, result)).toEqual({ success: true, problems: [], violations: [] });
   });

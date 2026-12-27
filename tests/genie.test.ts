@@ -6,17 +6,19 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isClearYes, pendingApproval } from "@/agent/gate";
 import { withFallback } from "@/agent/model";
+import { languageOf } from "@/core/language";
 import { GET as readChat, POST as chat } from "@/app/api/chat/route";
 import { POST as demo } from "@/app/api/auth/demo/route";
 import { POST as mcp } from "@/app/mcp/route";
 import { openEmbeddedDb, setDb, type Db } from "@/db/client";
-import { chatMessages, orders } from "@/db/schema";
+import { chatMessages, confirmations, orders, rateLimits } from "@/db/schema";
 import { newToken, pick } from "./helpers";
 
 /** A scripted model: each step is either words or one tool call. The rest of the system is real. */
 type Step = string | { tool: string; input?: object };
 let script: Step[] = [];
 let seen: LanguageModelV4CallOptions[] = [];
+let freeOnly: boolean[] = [];
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
   outputTokens: { total: 1, text: 1, reasoning: undefined },
@@ -34,7 +36,10 @@ const scripted = new MockLanguageModelV4({
       { type: "finish", finishReason: { unified: reason, raw: undefined }, usage }] as LanguageModelV4StreamPart[] }) };
   },
 });
-vi.mock("@/agent/model", async (original) => ({ ...(await original<object>()), genieModel: () => scripted }));
+vi.mock("@/agent/model", async (original) => ({ ...(await original<object>()), genieModel: (options?: { freeOnly?: boolean }) => {
+  freeOnly.push(options?.freeOnly ?? false);
+  return scripted;
+} }));
 
 vi.mock("next/server", () => ({ after: () => {} })); // Only exists inside a running Next.js server.
 
@@ -90,12 +95,16 @@ describe("what counts as a yes", () => {
   });
 });
 
+it.each([["Something spicy under ₹300", "english"], ["Kuch meetha chahiye", "hinglish"], ["bhaiya kuch teekha mangwa do", "hinglish"],
+  ["कुछ मीठा", "hindi"], ["", "english"], ["Do the main dish for 4", "english"], ["ఏదైనా కారంగా", null]])(
+  "knows the language of %s", (text, language) => expect(languageOf(text)).toBe(language));
+
 describe("Genie end to end over MCP", () => {
   const cheap = () => pick("Bengaluru", (d) => d.price <= 300);
   const orderSteps = (dishId: string, quantity = 1): Step[] =>
     [{ tool: "add_to_cart", input: { dish_id: dishId, quantity } }, { tool: "preview_order" }, "Shall I place it?"];
 
-  it("only lets the model see place_order after the user's yes, then places exactly one order", async () => {
+  it("never shows the model place_order, and places exactly one order after a yes without using AI", async () => {
     const { say, history } = await newChat();
     const before = await orderCount();
     await say("Get me something nice and cheap", ...orderSteps(cheap().id));
@@ -103,9 +112,10 @@ describe("Genie end to end over MCP", () => {
     expect(await orderCount()).toBe(before);
 
     seen = [];
-    const reply = await say("yes", { tool: "place_order" }, "Placed!");
-    expect(seen[0]!.toolChoice).toEqual({ type: "tool", toolName: "place_order" });
+    const reply = await say("yes");
+    expect(seen).toHaveLength(0);
     expect(reply).toContain("order_id");
+    expect(reply).toContain("is placed. It should reach you in about");
     expect(await orderCount()).toBe(before + 1);
 
     seen = [];
@@ -128,11 +138,54 @@ describe("Genie end to end over MCP", () => {
     const before = await orderCount();
     const dish = pick("Bengaluru", (d) => d.price >= 300);
     await say("Dinner for the team", ...orderSteps(dish.id, 8));
-    const first = await say("yes", { tool: "place_order" }, "This is above ₹2,000. Are you sure?");
+    seen = [];
+    const first = await say("yes");
     expect(first).toContain("EXTRA_CONFIRMATION_REQUIRED");
+    expect(first).toContain("Do you still want me to order it?");
     expect(await orderCount()).toBe(before);
-    await say("yes", { tool: "place_order" }, "Placed!");
+    await say("yes");
+    expect(seen).toHaveLength(0);
     expect(await orderCount()).toBe(before + 1);
+  });
+
+  it("hands over to the model when the approved order can't be placed", async () => {
+    const { say } = await newChat();
+    const before = await orderCount();
+    await say("Get me lunch", ...orderSteps(cheap().id));
+    await db.update(confirmations).set({ expiresAt: new Date(0) });
+    const reply = await say("yes", { tool: "preview_order" }, "That took a while, so here it is again. Shall I place it?");
+    expect(reply).toContain("CONFIRMATION_EXPIRED");
+    expect(await orderCount()).toBe(before);
+    await say("yes");
+    expect(await orderCount()).toBe(before + 1);
+  });
+
+  it("answers a yes in the language of the chat, and leaves other scripts to the model", async () => {
+    const hinglish = await newChat();
+    await hinglish.say("Kuch teekha mangwa do", ...orderSteps(cheap().id));
+    expect(await hinglish.say("Yes, place the order")).toContain("aapka order place ho gaya hai");
+    const hindi = await newChat();
+    await hindi.say("मुझे कुछ तीखा चाहिए", ...orderSteps(cheap().id));
+    expect(await hindi.say("हाँ")).toContain("ऑर्डर प्लेस हो गया है");
+    const tamil = await newChat();
+    await tamil.say("காரமான உணவு வேண்டும்", ...orderSteps(cheap().id));
+    seen = [];
+    await tamil.say("yes", { tool: "place_order" }, "உங்கள் ஆர்டர் வைக்கப்பட்டது");
+    expect(seen[0]!.toolChoice).toEqual({ type: "tool", toolName: "place_order" });
+  });
+
+  it("goes on with the free model after the day's paid messages, and a yes does not count", async () => {
+    const { say } = await newChat();
+    await db.delete(rateLimits);
+    freeOnly = [];
+    await say("Get me lunch", ...orderSteps(cheap().id));
+    await say("yes");
+    const [row] = await db.select().from(rateLimits).where(eq(rateLimits.key, "ai:everyone"));
+    expect(row!.count).toBe(1);
+    await db.update(rateLimits).set({ count: 150 }).where(eq(rateLimits.key, "ai:everyone"));
+    await say("hello", "Hi!");
+    expect(freeOnly).toEqual([false, false, true]);
+    await db.delete(rateLimits);
   });
 
   it("keeps an unsafe dish out of the cart even if the model asks for it", async () => {

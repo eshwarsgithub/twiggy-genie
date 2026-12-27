@@ -1,17 +1,20 @@
 import { consumeStream, createUIMessageStreamResponse, toUIMessageStream, type UIMessage } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
-import { runGenie } from "@/agent/genie";
+import { needsModel, runGenie } from "@/agent/genie";
 import { genieModel } from "@/agent/model";
 import { connectMcp } from "@/agent/tools";
 import { bearerToken, clientIp, readBody, sessionToken, userRoute } from "@/http/api";
 import { chatBody } from "@/http/schemas";
 import { publicProfile } from "@/services/accounts";
 import { loadChat, newMessageId, openChat, saveMessage } from "@/services/chats";
-import { limitRate } from "@/services/limits";
+import { limitRate, withinLimit } from "@/services/limits";
 
 export const maxDuration = 60;
 const DAY = 24 * 60;
+/** Messages a day that may use a paid model, per address and for everyone. About $0.20 a day at most. */
+const PAID_PER_ADDRESS = 60;
+const PAID_FOR_EVERYONE = 150;
 
 /** Our own address. In production it never comes from the request, so a token cannot be sent elsewhere. */
 function mcpUrl(request: Request) {
@@ -30,8 +33,11 @@ export const POST = userRoute(async (request, db, user) => {
   // Anyone can open a demo account, so these keep one visitor from using up the AI credit for everyone.
   await limitRate(db, `chat:${clientIp(request)}`, 150, DAY);
   await limitRate(db, "chat:everyone", 400, DAY);
-  const model = genieModel();
   const history = await openChat(db, user.id, id);
+  // After the day's paid messages, Genie goes on with the free model. A plain yes uses no AI, so it does not count.
+  const paid = !needsModel(history, text)
+    || (await withinLimit(db, `ai:${clientIp(request)}`, PAID_PER_ADDRESS, DAY) && await withinLimit(db, "ai:everyone", PAID_FOR_EVERYONE, DAY));
+  const model = genieModel({ freeOnly: !paid });
   const message: UIMessage = { id: newMessageId(), role: "user", parts: [{ type: "text", text }] };
 
   const mcp = await connectMcp(mcpUrl(request), (bearerToken(request) ?? sessionToken(request))!);
