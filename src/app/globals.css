@@ -22,6 +22,8 @@ a { color: inherit; } button, input, select { font: inherit; color: inherit; } b
 .button:hover:not(:disabled) { filter: brightness(1.08); }
 .link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--red); font-weight: 600; text-decoration: underline; justify-self: start; }
 .loading { min-height: 100dvh; display: grid; place-items: center; background: var(--yellow); }
+.splash, .returning [data-checking] .welcome { display: none; } .returning [data-checking] .splash { display: grid; }
+.missing { align-content: center; gap: 24px; padding: 20px; text-align: center; }
 
 /* Forms */
 .field { display: grid; gap: 6px; font-weight: 600; }

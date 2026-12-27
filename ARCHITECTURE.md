@@ -66,8 +66,10 @@ be talked out of. Here an order cannot exist without a confirmation, and a confi
 
 **What this does not prove.** The MCP server cannot see the conversation, so it cannot know that an outside assistant
 really asked its user. It guarantees that a preview was made and that exactly this order is placed. In Genie we control
-the chat, so we go further: the `yes-gate` (`src/agent/gate.ts`) only offers `place_order` to the model when the user's
-message is a plain yes straight after a preview, and code fills in the ids. "Yes, but make it two" is a change, not a yes.
+the chat, so we go further: the `yes-gate` (`src/agent/gate.ts`) accepts only a plain yes straight after a preview.
+"Yes, but make it two" is a change, not a yes. After a plain yes there is nothing left to decide, so code calls `place_order`
+and writes the reply, with no AI involved (`src/agent/place-by-code.ts`). The model takes over only if the order cannot be
+placed, for example because the preview expired, or if the chat is in a script we have no fixed sentences for.
 
 ## Guardrails
 
@@ -118,6 +120,22 @@ erDiagram
 - `orders.quote` is a frozen copy of what the user agreed to, so later price changes cannot rewrite history.
 - `tokens` stores only hashes. `decisions` records every MCP call with its outcome, which feeds the replay page.
 - Order status is calculated from the time of ordering. There is no background job that could fail or fall behind.
+
+## What we cache, and what we don't
+
+| | Cached? | Why |
+|---|---|---|
+| Speech | Yes, for everyone, by exact sentence and voice (`src/services/voice.ts`) | The same words always sound the same. A repeat is free, faster and does not count towards the limits |
+| Genie's instructions and tools | Yes, at the model provider | They repeat in every step, and cached text costs a tenth |
+| Genie's answers | No | They depend on the user's diet, allergies, budget and cart, and on what is open. An old answer could be wrong for the next person |
+
+**Limits.** 60 messages per address and 150 in total can use a paid model each day. After that Genie goes on with a free model
+instead of stopping. That model is weaker, but the safety rules are in code, so they are the same.
+
+## Loading
+
+The welcome page is in the HTML, so visitors and search engines see it without waiting for JavaScript. The chat code loads
+after it. Hindi letters load only when a page shows them. Together this cut the first load from 574 KB to about 254 KB.
 
 ## Trade-offs
 

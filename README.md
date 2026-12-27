@@ -123,12 +123,16 @@ while looking at these cases, so expect somewhat lower scores on new requests.
 | 5, final code | 50 of 50 | Search, menu and preview results now tell the assistant how to word allergens. A perfect score had misled us before, so we read every reply again |
 | 5, scored again | 48 of 50 | Genie twice called food "safe" for someone with an allergy. The dishes were allowed, but only the restaurant can promise that. We added this check to the scorer. Not fixed yet |
 
+**After run 5** we stopped using AI for the last step: once the user has clearly said yes, code places the order and writes
+the reply. We ran 11 of the 50 conversations again (`--only sample-1`). They passed 10 of 11, the same as before, for $0.0015
+each instead of $0.0031. The one failure is the "safe" wording above. The table shows run 5, so it is from before this change.
+
 ## Where things are
 
 - `src/core` — the rules, as pure functions with no database and no AI
 - `src/services` — accounts, catalogue, cart and the order gate
 - `src/mcp` — the 8 tools and the MCP server
-- `src/agent` — Genie: the yes-gate, MCP connection, models and instructions
+- `src/agent` — Genie: the yes-gate, placing approved orders without AI, MCP connection, models and instructions
 - `src/app` — web and API routes
 - `evals` — eval cases, scorer and report
 - `tests` — safety tests, run through a real MCP client and a scripted model. GitHub runs them, the type check and a build on every push

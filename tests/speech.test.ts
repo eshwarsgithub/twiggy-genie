@@ -5,11 +5,16 @@ import { shorten, spokenReply } from "@/components/speech";
 import { openEmbeddedDb, setDb } from "@/db/client";
 import { connect } from "./helpers";
 
-/** Next's cache only works inside a running server. Like the real one, it keeps nothing when the function fails. */
+/** Next's cache only works inside a running server. Like the real one, it keeps nothing when the function fails
+ * and does not let the function read the request. */
 const kept = new Map<string, unknown>();
+let insideCache = false;
 vi.mock("next/cache", () => ({ unstable_cache: (run: () => Promise<unknown>, keys: string[]) => async () => {
   const key = JSON.stringify(keys);
-  if (!kept.has(key)) kept.set(key, await run());
+  if (!kept.has(key)) {
+    insideCache = true;
+    try { kept.set(key, await run()); } finally { insideCache = false; }
+  }
   return kept.get(key);
 } }));
 
@@ -47,9 +52,17 @@ describe("natural voice", () => {
   });
   afterEach(() => { kept.clear(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
-  const say = (text: string, bearer = token) => POST(new Request("http://twiggy.test/api/speech", {
-    method: "POST", headers: { Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ text }),
-  }), { params: Promise.resolve({}) });
+  const say = (text: string, bearer = token) => {
+    const request = new Request("http://twiggy.test/api/speech", {
+      method: "POST", headers: { Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ text }),
+    });
+    const { headers } = request;
+    Object.defineProperty(request, "headers", { get() {
+      if (insideCache) throw new Error("request.headers can't be read inside unstable_cache()");
+      return headers;
+    } });
+    return POST(request, { params: Promise.resolve({}) });
+  };
   const sarvam = (respond: () => Response | Promise<Response>) => {
     const calls = vi.fn(async (_url: string, _init: RequestInit) => respond());
     vi.stubEnv("SARVAM_API_KEY", "secret-key");

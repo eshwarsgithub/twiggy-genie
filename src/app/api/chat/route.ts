@@ -29,10 +29,12 @@ export const GET = userRoute(async (request, db, user) => {
 
 export const POST = userRoute(async (request, db, user) => {
   const { id, text } = await readBody(request, chatBody);
-  await limitRate(db, `chat:${user.id}`, 40, 10);
-  // Anyone can open a demo account, so these keep one visitor from using up the AI credit for everyone.
-  await limitRate(db, `chat:${clientIp(request)}`, 150, DAY);
-  await limitRate(db, "chat:everyone", 400, DAY);
+  // Anyone can open a demo account, so these keep one visitor from using up Genie for everyone.
+  await Promise.all([
+    limitRate(db, `chat:${user.id}`, 40, 10),
+    limitRate(db, `chat:${clientIp(request)}`, 150, DAY),
+  ]);
+  await limitRate(db, "chat:everyone", 400, DAY); // Last, so that someone who is already blocked does not use it up.
   const history = await openChat(db, user.id, id);
   // After the day's paid messages, Genie goes on with the free model. A plain yes uses no AI, so it does not count.
   const paid = !needsModel(history, text)
