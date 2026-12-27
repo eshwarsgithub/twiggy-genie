@@ -1,7 +1,7 @@
 export type User = { id: string; name: string; diet: string; allergens: string[]; city: string; address: string; budget: number | null };
 export type Item = { dish_id: string; name: string; quantity: number; line_total: number; allergens_listed: string[] };
 export type Cart = {
-  restaurant_name: string | null; items: Item[]; total: number; eta_minutes: number | null;
+  restaurant_id: string | null; restaurant_name: string | null; items: Item[]; total: number; eta_minutes: number | null;
   budget: number | null; over_budget: boolean; warnings: string[];
 };
 type Quote = { restaurant_name: string; delivery_address: string; items: Item[]; total: number; eta_minutes: number };

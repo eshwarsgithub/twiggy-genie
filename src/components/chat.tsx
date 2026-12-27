@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dietName, itemCount, itemList, plain, rupees, type Cart, type Order, type Preview, type SearchResult, type SuggestedCart } from "./api";
 import { SHOW_ORDER } from "@/agent/gate";
 import { mealAt, mealName } from "@/core/meals";
-import { DishArt, Icon } from "./dish";
+import { DishArt, Icon, Stepper } from "./dish";
 import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
 import { STAGES } from "./orders";
 import { allowSound, pauseSpeaking, resumeSpeaking, speak, spokenReply, stopSpeaking, type VoiceState } from "./speech";
@@ -132,11 +132,7 @@ function LiveCart({ cart, reviewing, busy, onSet, onReview }: {
           {cart.items.map((i) => (
             <li key={i.dish_id}>
               <span>{i.name}<br />{rupees(i.line_total)}</span>
-              <span className="stepper">
-                <button aria-label={`One less ${i.name}`} onClick={() => onSet(i.dish_id, i.quantity - 1)}>−</button>
-                {i.quantity}
-                <button aria-label={`One more ${i.name}`} onClick={() => onSet(i.dish_id, i.quantity + 1)}>+</button>
-              </span>
+              <Stepper name={i.name} quantity={i.quantity} onSet={(quantity) => onSet(i.dish_id, quantity)} />
             </li>
           ))}
         </ul>

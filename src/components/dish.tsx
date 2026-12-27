@@ -36,6 +36,7 @@ const ICONS = {
   tick: "M5 12l5 5L19 7",
   chat: "M4 5h16v11H11l-5 4v-4H4z",
   food: "M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M17 21V3c-2 1-3 4-3 8h3",
+  cart: "M3 4h3l2.5 11h9.5l2.5-8H7M10 20h.01M17 20h.01",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
   play: "M7 4l13 8-13 8z",
   pause: "M8 5v14M16 5v14",
@@ -46,5 +47,16 @@ export function Icon({ name, size = 20 }: { name: keyof typeof ICONS; size?: num
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="icon">
       <path d={ICONS[name]} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** Minus, quantity, plus. Going below one takes the dish out. */
+export function Stepper({ name, quantity, onSet }: { name: string; quantity: number; onSet: (quantity: number) => void }) {
+  return (
+    <span className="stepper">
+      <button aria-label={`One less ${name}`} onClick={() => onSet(quantity - 1)}>−</button>
+      {quantity}
+      <button aria-label={`One more ${name}`} onClick={() => onSet(quantity + 1)}>+</button>
+    </span>
   );
 }

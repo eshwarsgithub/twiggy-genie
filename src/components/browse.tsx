@@ -3,7 +3,7 @@
 import type { UIMessage } from "ai";
 import { useEffect, useState } from "react";
 import { api, dietName, itemCount, plain, rupees, type Cart, type Dish, type Found, type SearchResult, type User } from "./api";
-import { CUISINES, DishArt } from "./dish";
+import { CUISINES, DishArt, Stepper } from "./dish";
 import { latestSearch } from "./genie";
 
 const COLOURS = ["var(--red)", "var(--green)", "var(--purple)", "var(--blue)"];
@@ -34,23 +34,25 @@ function describeSearch(filters: Record<string, unknown>, user: User) {
   ].filter(Boolean).join(", ");
 }
 
-/** Says what the press will do: a cart holds one restaurant's food. */
-export function AddButton({ dish, restaurant, cart, onAdd }: {
-  dish: Dish; restaurant: string; cart: Cart | null; onAdd: (dishId: string, replace: boolean) => void;
+/** Adds a dish, then changes how many. A cart holds one restaurant's food, so it asks before starting a new one. */
+export function AddButton({ dish, restaurant, cart, onAdd, onSet }: {
+  dish: Dish; restaurant: string; cart: Cart | null;
+  onAdd: (dishId: string, replace: boolean) => void; onSet: (dishId: string, quantity: number) => void;
 }) {
   const quantity = cart?.items.find((i) => i.dish_id === dish.id)?.quantity;
-  if (quantity) return <span className="in-cart">{quantity === 1 ? "In cart" : `${quantity} in cart`}</span>;
+  if (quantity) return <Stepper name={dish.name} quantity={quantity} onSet={(next) => onSet(dish.id, next)} />;
   const swaps = Boolean(cart?.items.length) && cart!.restaurant_name !== restaurant;
   function add() {
-    const many = swaps && itemCount(cart!.items) > 1;
-    if (many && !window.confirm(`Empty your cart from ${cart!.restaurant_name} and start with ${dish.name}?`)) return;
+    const count = swaps ? itemCount(cart!.items) : 0;
+    if (swaps && !window.confirm(`Your cart has ${count} ${count === 1 ? "item" : "items"} from ${cart!.restaurant_name}. One order can only come from one restaurant. Empty the cart and start with ${dish.name} from ${restaurant}?`)) return;
     onAdd(dish.id, swaps);
   }
-  return <button className="add" onClick={add} aria-label={swaps ? `Swap your cart to ${dish.name}` : `Add ${dish.name}`}>{swaps ? "Swap" : "Add"}</button>;
+  return <button className="add" onClick={add} aria-label={`Add ${dish.name}`}>Add</button>;
 }
 
-export function Browse({ user, messages, cart, onAdd }: {
-  user: User; messages: UIMessage[]; cart: Cart | null; onAdd: (dishId: string, replace: boolean) => void;
+export function Browse({ user, messages, cart, onAdd, onSet }: {
+  user: User; messages: UIMessage[]; cart: Cart | null;
+  onAdd: (dishId: string, replace: boolean) => void; onSet: (dishId: string, quantity: number) => void;
 }) {
   const [places, setPlaces] = useState<Found[]>([]);
   useEffect(() => {
@@ -83,7 +85,7 @@ export function Browse({ user, messages, cart, onAdd }: {
               <li key={dish.id} style={{ background: COLOURS[i] }}>
                 <DishArt dish={dish.name} />
                 <div><strong>{dish.name}</strong>Rated {dish.rating.toFixed(1)}, {dish.eta_minutes} min<br />{place.name}</div>
-                <p><strong>{rupees(dish.price)}</strong><AddButton dish={dish} restaurant={place.name} cart={cart} onAdd={onAdd} /></p>
+                <p><strong>{rupees(dish.price)}</strong><AddButton dish={dish} restaurant={place.name} cart={cart} onAdd={onAdd} onSet={onSet} /></p>
               </li>
             ))}
           </ul>

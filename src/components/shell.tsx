@@ -4,7 +4,7 @@ import { useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { dietName, plain, type User } from "./api";
 import { Icon } from "./dish";
 
-const VIEWS = ["genie", "restaurants", "orders", "profile"] as const;
+const VIEWS = ["genie", "restaurants", "cart", "orders", "profile"] as const;
 export type View = (typeof VIEWS)[number];
 export type Route = { view: View; id?: string; filters: URLSearchParams };
 
@@ -21,9 +21,9 @@ export function useRoute(): Route {
   return { view: VIEWS.find((v) => v === view) ?? "genie", id: id || undefined, filters: new URLSearchParams(search) };
 }
 
-const TABS = [["genie", "Genie", "chat"], ["restaurants", "Restaurants", "food"], ["orders", "Orders", "receipt"]] as const;
+const TABS = [["genie", "Genie", "chat"], ["restaurants", "Restaurants", "food"], ["cart", "Cart", "cart"], ["orders", "Orders", "receipt"]] as const;
 
-export function Shell({ user, route, children }: { user: User; route: Route; children: ReactNode }) {
+export function Shell({ user, route, inCart, children }: { user: User; route: Route; inCart: number; children: ReactNode }) {
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = String(new FormData(event.currentTarget).get("query") ?? "").trim();
@@ -43,7 +43,7 @@ export function Shell({ user, route, children }: { user: User; route: Route; chi
         </form>
         <nav aria-label="Main">
           {TABS.map(([view, label, icon]) => (
-            <a key={view} href={`#${view}`} aria-current={current(view)}><Icon name={icon} size={23} />{label}</a>
+            <a key={view} href={`#${view}`} aria-current={current(view)}><Icon name={icon} size={23} />{view === "cart" && inCart > 0 ? `Cart (${inCart})` : label}</a>
           ))}
           <a href="#profile" className="only-phone" aria-current={current("profile")}><Icon name="person" size={23} />Profile</a>
         </nav>

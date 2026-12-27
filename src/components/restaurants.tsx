@@ -7,13 +7,14 @@ import { CUISINES, DishArt } from "./dish";
 import type { Route } from "./shell";
 
 type Add = (dishId: string, replace: boolean) => void;
+type SetQuantity = (dishId: string, quantity: number) => void;
 
 function VegMark({ type }: { type: "veg" | "egg" | "nonveg" }) {
   return <span className={`mark ${type}`} role="img" aria-label={type === "veg" ? "Veg" : type === "egg" ? "Contains egg" : "Non-veg"} />;
 }
 
-function MenuPanel({ id, query, user, cart, busy, onAdd, onOrder }: {
-  id: string; query: string; user: User; cart: Cart | null; busy: boolean; onAdd: Add; onOrder: () => void;
+function MenuPanel({ id, query, user, cart, onAdd, onSet }: {
+  id: string; query: string; user: User; cart: Cart | null; onAdd: Add; onSet: SetQuantity;
 }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [problem, setProblem] = useState("");
@@ -45,7 +46,7 @@ function MenuPanel({ id, query, user, cart, busy, onAdd, onOrder }: {
             <span><strong><VegMark type={d.veg_type} /> {d.name}</strong>
               Rated {d.rating.toFixed(1)}, {d.spice_level === 0 ? "not spicy" : `spice ${d.spice_level} of 5`}, {d.eta_minutes} min<br />
               <b>{rupees(d.price)}</b></span>
-            {restaurant.is_open && <AddButton dish={d} restaurant={restaurant.name} cart={cart} onAdd={onAdd} />}
+            {restaurant.is_open && <AddButton dish={d} restaurant={restaurant.name} cart={cart} onAdd={onAdd} onSet={onSet} />}
           </li>
         ))}
       </ul>
@@ -60,14 +61,14 @@ function MenuPanel({ id, query, user, cart, busy, onAdd, onOrder }: {
         <span>{itemCount(cart.items)} {itemCount(cart.items) === 1 ? "item" : "items"}, {rupees(cart.total)}
           {cart.restaurant_name !== restaurant.name && ` from ${cart.restaurant_name}`}
           {cart.over_budget && `, over your ${rupees(cart.budget!)} budget`}</span>
-        <button className="button yellow" disabled={busy} onClick={onOrder}>Ask Genie to order</button>
+        <a className="button yellow" href="#cart">View cart</a>
       </footer>}
     </section>
   );
 }
 
-export function Restaurants({ user, route, cart, busy, onAdd, onOrder }: {
-  user: User; route: Route; cart: Cart | null; busy: boolean; onAdd: Add; onOrder: () => void;
+export function Restaurants({ user, route, cart, onAdd, onSet }: {
+  user: User; route: Route; cart: Cart | null; onAdd: Add; onSet: SetQuantity;
 }) {
   const [places, setPlaces] = useState<Found[] | null>(null);
   const [problem, setProblem] = useState("");
@@ -123,7 +124,7 @@ export function Restaurants({ user, route, cart, busy, onAdd, onOrder }: {
             </section>
           ))}
         </div>
-        {selected && <MenuPanel id={selected} query={query} user={user} cart={cart} busy={busy} onAdd={onAdd} onOrder={onOrder} />}
+        {selected && <MenuPanel id={selected} query={query} user={user} cart={cart} onAdd={onAdd} onSet={onSet} />}
       </div>
     </main>
   );
