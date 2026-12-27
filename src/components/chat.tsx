@@ -7,7 +7,7 @@ import { mealAt, mealName } from "@/core/meals";
 import { DishArt, Icon } from "./dish";
 import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
 import { STAGES } from "./orders";
-import { allowSound, speak, spokenReply, stopSpeaking, type VoiceState } from "./speech";
+import { allowSound, pauseSpeaking, resumeSpeaking, speak, spokenReply, stopSpeaking, type VoiceState } from "./speech";
 import { VoiceButton } from "./voice";
 
 const SUGGESTIONS = ["What's good right now?", "Something spicy under ₹300, delivered within 30 minutes", "Kuch meetha chahiye", "Dinner for 4 under ₹800", "Order me something nice"];
@@ -149,7 +149,17 @@ function LiveCart({ cart, reviewing, busy, onSet, onReview }: {
 const previewIn = (tools: DynamicToolUIPart[]) => tools
   .filter((p) => p.toolName === "preview_order" && p.state === "output-available" && !toolError(p)).at(-1)?.output as Preview | undefined;
 
-function Message({ message, last, fresh, genie, budget, orders, onCancel }: {
+/** Plays one reply. Pausing keeps the place. */
+function Listen({ state, onClick }: { state: VoiceState; onClick: () => void }) {
+  const label = { off: "Listen", failed: "Listen", loading: "Loading…", speaking: "Pause", paused: "Resume" }[state];
+  return (
+    <button className="listen" onClick={onClick}>
+      <Icon name={state === "speaking" ? "pause" : state === "loading" ? "sound" : "play"} size={18} />{label}</button>
+  );
+}
+
+function Message({ message, last, fresh, genie, budget, orders, voice, onListen, onCancel }: {
+  voice: VoiceState; onListen: () => void;
   message: UIMessage; last: boolean; fresh: boolean; genie: Genie; budget: number | null; orders: Order[]; onCancel: (id: string) => void;
 }) {
   if (message.role === "user") return <p className="you">{textOf(message)}</p>;
@@ -166,6 +176,7 @@ function Message({ message, last, fresh, genie, budget, orders, onCancel }: {
     <article>
       {tools.map((part) => <ToolCall key={part.toolCallId} part={part} />)}
       {textOf(message) && <Words text={textOf(message)} />}
+      {!(last && genie.busy) && spokenReply(message) && <Listen state={voice} onClick={onListen} />}
       {carts && !changedCart && !preview && <CartChoices carts={carts}
         onPick={canAnswer ? (c) => genie.say(`I'll take the ${rupees(c.total)} cart from ${c.restaurant_name}`) : undefined} />}
       {attempt && <Outcome part={attempt} orders={orders} onCancel={onCancel} onYes={fresh ? yes : undefined} />}
@@ -186,26 +197,46 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
 
   // Speaking to Genie turns its voice on.
   const [aloud, setAloud] = useState(false);
-  const [voice, setVoice] = useState<VoiceState>("off");
+  const [voice, setVoice] = useState<{ id: string; state: VoiceState }>({ id: "", state: "off" }); // One reply at a time.
+  const voiceOf = (message: UIMessage) => (message.id === voice.id ? voice.state : "off");
+  function play(message: UIMessage) {
+    void speak(spokenReply(message), (state) => setVoice({ id: message.id, state }));
+  }
   const wasBusy = useRef(false);
   useEffect(() => {
     const last = messages.at(-1);
-    if (wasBusy.current && !busy && aloud && !problem && last?.role === "assistant") void speak(spokenReply(last), setVoice);
+    if (busy && !wasBusy.current) hush(); // A new message was sent.
+    if (wasBusy.current && !busy && aloud && !problem && last?.role === "assistant") play(last);
     wasBusy.current = busy;
   }, [busy, aloud, problem, messages]);
   useEffect(() => stopSpeaking, []);
   function toggleVoice() {
-    hush();
     setAloud(!aloud);
-    if (aloud) return;
+    if (aloud) return pause();
+    if (voice.state === "paused") return resume();
+    if (voice.state === "speaking" || voice.state === "loading") return; // Started with its own button.
     allowSound();
     // Read the reply on screen now. Otherwise the button seems to do nothing until the next one.
     const last = messages.at(-1);
-    if (!busy && !problem && last?.role === "assistant") void speak(spokenReply(last), setVoice);
+    if (!busy && !problem && last?.role === "assistant") play(last);
+  }
+  function listen(message: UIMessage) {
+    const state = voiceOf(message);
+    if (state === "speaking" || state === "loading") return pause();
+    if (state === "paused") return resume();
+    hush();
+    allowSound();
+    play(message);
+  }
+  function pause() {
+    if (voice.state !== "speaking" || !pauseSpeaking()) hush();
+  }
+  function resume() {
+    resumeSpeaking().catch(() => setVoice({ ...voice, state: "failed" }));
   }
   function hush() {
     stopSpeaking();
-    setVoice("off");
+    setVoice({ id: "", state: "off" });
   }
 
   // Each new status of an order makes its card longer.
@@ -219,7 +250,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
     const resized = new ResizeObserver(toEnd);
     resized.observe(box);
     return () => resized.disconnect();
-  }, [messages, busy, problem, voiceProblem, voice, updates]);
+  }, [messages, busy, problem, voiceProblem, updates]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -240,9 +271,9 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
       <div className="chat-top">
         <h2>Ask Genie</h2>
         <span>
-          <button className={`speaker ${aloud ? "on" : ""}`} aria-pressed={aloud} aria-label="Read aloud" onClick={toggleVoice}>
-            <Icon name="sound" size={22} />{!aloud ? "Read aloud" : voice === "loading" ? "Loading…" : voice === "speaking" ? "Speaking…" : "Voice on"}</button>
-          {messages.length > 0 && <button className="link" onClick={onNew}>New chat</button>}
+          <button className={`speaker ${aloud ? "on" : ""}`} aria-pressed={aloud} aria-label="Read new replies aloud" title="Read new replies aloud" onClick={toggleVoice}>
+            <Icon name="sound" size={22} />{aloud ? "Voice on" : "Voice off"}</button>
+          {messages.length > 0 && <button className="link" onClick={() => { hush(); onNew(); }}>New chat</button>}
         </span>
       </div>
       <div className="messages" aria-live="polite" ref={list}>
@@ -252,11 +283,11 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
         </div>}
         {messages.map((message, index) => (
           <Message key={message.id} message={message} last={index === messages.length - 1} fresh={fresh}
-            genie={genie} budget={budget} orders={orders} onCancel={onCancel} />
+            genie={genie} budget={budget} orders={orders} voice={voiceOf(message)} onListen={() => listen(message)} onCancel={onCancel} />
         ))}
         {busy && <p className="thinking">Genie is working…</p>}
         {voiceProblem && <p role="alert" className="error">{voiceProblem}</p>}
-        {voice === "failed" && <p role="alert" className="error">Your browser couldn't play the voice. The reply is above.</p>}
+        {voice.state === "failed" && <p role="alert" className="error">Your browser couldn't play the voice. You can read the reply above.</p>}
         {problem && <p role="alert" className="error">{problem}</p>}
       </div>
       {cart && cart.items.length > 0 && <LiveCart cart={cart} reviewing={asking && fresh} busy={busy} onSet={onSet}

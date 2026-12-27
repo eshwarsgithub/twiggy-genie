@@ -42,29 +42,63 @@ export function allowSound() {
   player.play().catch(() => {});
 }
 
+/** Stops for good. Playing that reply again starts from the beginning. */
 export function stopSpeaking() {
   current?.abort();
   player?.pause();
   if (typeof window !== "undefined") window.speechSynthesis?.cancel();
 }
 
-/** What the voice is doing, so that the user can see it even when their speakers are off. */
-export type VoiceState = "off" | "loading" | "speaking" | "failed";
+/** Keeps the place, for resumeSpeaking. False if there is nothing to pause: the browser's own voice can't do it on every phone. */
+export function pauseSpeaking() {
+  if (!player || player.paused) return false;
+  player.pause();
+  return true;
+}
+export const resumeSpeaking = async () => { await player?.play(); };
+
+export type VoiceState = "off" | "loading" | "speaking" | "paused" | "failed";
 type Report = (state: VoiceState) => void;
 
-async function speakNaturally(text: string, signal: AbortSignal, report: Report) {
+/** Audio of recent replies, so that playing one again is instant and uses no voice credit. */
+const saved = new Map<string, Promise<string>>();
+const SAVED_MAX = 20;
+
+async function fetchAudio(text: string) {
   const response = await fetch("/api/speech", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal,
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
   });
   if (response.status === 503) natural = false; // No key on the server: do not ask again.
   if (!response.ok) throw new Error("No natural voice");
-  const url = URL.createObjectURL(await response.blob());
-  if (signal.aborted) return URL.revokeObjectURL(url);
-  player ??= new Audio();
-  player.onended = () => { URL.revokeObjectURL(url); report("off"); };
-  player.src = url;
-  await player.play();
-  report("speaking");
+  return URL.createObjectURL(await response.blob());
+}
+
+/** Not cancelled when the user stops, because the audio is already paid for and they may want it again. */
+function audioFor(text: string) {
+  const audio = saved.get(text) ?? fetchAudio(text);
+  saved.delete(text); // Added again below, so that the oldest one is always first.
+  saved.set(text, audio);
+  audio.catch(() => saved.delete(text));
+  if (saved.size > SAVED_MAX) {
+    const [oldest, old] = saved.entries().next().value!;
+    saved.delete(oldest);
+    old.then(URL.revokeObjectURL, () => {});
+  }
+  return audio;
+}
+
+async function speakNaturally(text: string, signal: AbortSignal, report: Report) {
+  const url = await audioFor(text);
+  if (signal.aborted) return;
+  const audio = (player ??= new Audio());
+  // Follows the audio itself, so that a pause from a headset or a phone call shows as well.
+  audio.onplaying = () => report("speaking");
+  audio.onpause = () => { if (audio.paused && !audio.ended) report("paused"); };
+  audio.onended = () => report("off");
+  audio.src = url;
+  await audio.play().catch((error: Error) => {
+    if (error.name !== "AbortError") throw error; // Paused before it began. That is not a failure.
+  });
 }
 
 function speakWithBrowser(text: string, report: Report) {

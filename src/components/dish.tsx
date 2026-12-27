@@ -37,6 +37,8 @@ const ICONS = {
   chat: "M4 5h16v11H11l-5 4v-4H4z",
   food: "M7 3v7a2 2 0 0 0 2 2v9M11 3v7a2 2 0 0 1-2 2M17 21V3c-2 1-3 4-3 8h3",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
+  play: "M7 4l13 8-13 8z",
+  pause: "M8 5v14M16 5v14",
   person: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3-7 8-7s8 3 8 7",
 };
 export function Icon({ name, size = 20 }: { name: keyof typeof ICONS; size?: number }) {

@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/speech/route";
-import { shorten, speak, spokenReply } from "@/components/speech";
+import { shorten, spokenReply } from "@/components/speech";
 import { openEmbeddedDb, setDb } from "@/db/client";
 import { connect } from "./helpers";
 
@@ -85,20 +85,76 @@ describe("natural voice", () => {
   });
 });
 
-it("reports when it loads, speaks and ends, and says so when no voice works", async () => {
-  class FakeAudio { src = ""; onended = () => {}; pause() {} play() { players.push(this); return Promise.resolve(); } }
-  const players: FakeAudio[] = [];
-  vi.stubGlobal("Audio", FakeAudio);
-  vi.stubGlobal("window", {});
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("mp3")));
-  const states: string[] = [];
-  await speak("Hello.", (s) => states.push(s));
-  expect(states).toEqual(["loading", "speaking"]);
-  players.at(-1)!.onended();
-  expect(states.at(-1)).toBe("off");
+describe("player", () => {
+  /** Behaves like the browser's: play() and pause() keep the place, and a new src starts over. */
+  class FakeAudio {
+    paused = true; ended = false; currentTime = 0; #src = "";
+    onplaying = () => {}; onpause = () => {}; onended = () => {};
+    constructor() { audio = this; }
+    get src() { return this.#src; }
+    set src(url) { this.#src = url; this.currentTime = 0; this.paused = true; this.ended = false; }
+    async play() { this.paused = false; this.onplaying(); }
+    pause() { if (!this.paused) { this.paused = true; this.onpause(); } }
+    finish() { this.ended = this.paused = true; this.onpause(); this.onended(); }
+  }
+  let audio: FakeAudio;
+  let speech: typeof import("@/components/speech");
+  let states: string[];
+  const note = (state: string) => { states.push(state); };
+  const server = (status = 200) => {
+    const calls = vi.fn(async () => new Response("mp3", { status }));
+    vi.stubGlobal("fetch", calls);
+    return calls;
+  };
+  beforeEach(async () => {
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal("window", {});
+    vi.resetModules();
+    speech = await import("@/components/speech");
+    states = [];
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 502 })));
-  await speak("Hello again.", (s) => states.push(s));
-  expect(states.slice(-2)).toEqual(["loading", "failed"]);
-  vi.unstubAllGlobals();
+  it("pauses and resumes from the same place", async () => {
+    const calls = server();
+    await speech.speak("Hello.", note);
+    audio.currentTime = 4;
+    expect(speech.pauseSpeaking()).toBe(true);
+    expect(speech.pauseSpeaking()).toBe(false);
+    await speech.resumeSpeaking();
+    expect(audio.currentTime).toBe(4);
+    audio.finish();
+    expect(states).toEqual(["loading", "speaking", "paused", "speaking", "off"]);
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it("pays once for a reply, even when it is stopped while loading and played again", async () => {
+    const calls = server();
+    const first = speech.speak("Hello.", note);
+    speech.stopSpeaking();
+    await Promise.all([first, speech.speak("Hello.", note)]);
+    audio.finish();
+    await speech.speak("Hello.", note);
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(states).toEqual(["loading", "loading", "speaking", "off", "loading", "speaking"]);
+  });
+
+  it("stays quiet about a stopped reply when another one starts", async () => {
+    server();
+    const old: string[] = [];
+    await speech.speak("One.", (s) => old.push(s));
+    await speech.speak("Two.", note);
+    expect(old).toEqual(["loading", "speaking"]);
+    expect(states.at(-1)).toBe("speaking");
+  });
+
+  it("says so when no voice works, and tries again next time", async () => {
+    server(502);
+    await speech.speak("Hello.", note);
+    expect(states).toEqual(["loading", "failed"]);
+    const calls = server();
+    await speech.speak("Hello.", note);
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(states.at(-1)).toBe("speaking");
+  });
 });

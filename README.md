@@ -21,7 +21,7 @@ Order food from any AI assistant, over MCP. Built for India AI Open, Round 2 (AI
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: "my usual" finds past orders, most ordered first |
 | G3 Live order tracking | Done, with server-sent events, in the chat and on the Orders page |
-| Bonus: voice and Hinglish | Speak to Genie and it reads replies aloud. Listening uses the browser (not in Firefox). The voice comes from Sarvam if `SARVAM_API_KEY` is set, and otherwise from the browser. Genie is told to reply in the user's language |
+| Bonus: voice and Hinglish | Speak to Genie and it reads new replies aloud. Every reply also has its own Listen, Pause and Resume button, and playing one again uses no credit. Listening uses the browser (not in Firefox). The voice comes from Sarvam if `SARVAM_API_KEY` is set, and otherwise from the browser. Genie is told to reply in the user's language |
 | Bonus: time of day | Ask "What's good right now?". `search_restaurants` takes `meal: "now"`, and code picks the meal from the time in India and puts dishes that suit it first |
 | Extras | Group cart solver, attack lab at `/trust`, order replay at `/replay/{order_id}` |
 
