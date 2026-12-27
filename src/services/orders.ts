@@ -7,7 +7,7 @@ import type { OrderQuote } from "@/core/types";
 import type { Db } from "@/db/client";
 import { confirmations, orders, users } from "@/db/schema";
 import type { User } from "./accounts";
-import { emptyCart, loadCart, lockCart, quoteCart, type LoadedCart } from "./cart";
+import { emptyCart, loadCart, lockCart, outOfArea, quoteCart, type LoadedCart } from "./cart";
 import { allergenWarnings } from "./catalogue";
 
 const CONFIRMATION_MINUTES = 10;
@@ -18,9 +18,7 @@ function checkedQuote(cart: LoadedCart, user: User): OrderQuote {
   const { restaurant } = cart;
   if (!restaurant || cart.lines.length === 0) throw new RuleError("CART_EMPTY", "Your cart is empty.");
   if (!restaurant.isOpen) throw new RuleError("RESTAURANT_CLOSED", `${restaurant.name} is closed and cannot take orders.`);
-  if (restaurant.city !== user.city) {
-    throw new RuleError("OUT_OF_AREA", `${restaurant.name} is in ${restaurant.city} and cannot deliver to ${user.city}.`);
-  }
+  if (restaurant.city !== user.city) throw outOfArea(restaurant, user);
   for (const { dish } of cart.lines) {
     const violations = checkDish(dish, cart.who);
     if (violations.length > 0) {

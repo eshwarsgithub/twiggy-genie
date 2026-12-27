@@ -228,5 +228,21 @@ export function normaliseArguments(toolName: string, args: Record<string, unknow
     if (target && !(target in args)) result[target] = value;
     else result[key] = value;
   }
+  for (const [key, value] of Object.entries(result)) {
+    const field = known[key] as z.ZodType | undefined;
+    if (!field) continue;
+    if (value === null && field.safeParse(undefined).success) delete result[key]; // Not given.
+    else if (typeof value === "string") result[key] = fromText(field, value);
+  }
   return result;
+}
+
+/** Some assistants send "2" for 2 or "true" for true. Only an unmistakable value is converted; anything else is refused as before. */
+function fromText(field: z.ZodType, value: string): unknown {
+  let inner = field;
+  while (inner instanceof z.ZodOptional || inner instanceof z.ZodDefault) inner = inner.unwrap() as z.ZodType;
+  if (inner instanceof z.ZodNumber && /^\s*-?\d+(\.\d+)?\s*$/.test(value)) return Number(value);
+  if (inner instanceof z.ZodBoolean && /^(true|false)$/i.test(value)) return value.toLowerCase() === "true";
+  if (inner instanceof z.ZodArray) return value.split(",").map((v) => v.trim()).filter(Boolean);
+  return value;
 }

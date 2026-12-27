@@ -135,7 +135,11 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
     if (group) group.push(row);
     else byRestaurant.set(row.restaurant.id, [row]);
   }
-  const results = [...byRestaurant.values()].map((group) => {
+  // A dish that costs more than the whole order may cost can never be part of it.
+  const affordable = [...byRestaurant.values()]
+    .map((rows) => rows.filter((r) => filters.max_order_total === undefined || r.dish.price <= filters.max_order_total))
+    .filter((rows) => rows.length > 0);
+  const results = affordable.map((group) => {
     const { restaurant } = group[0]!;
     const matches = group.map((row) => ({
       ...publicDish(row.dish, restaurant, user), ...(meal && { suits_meal: suits(row.dish) === 1 }),
@@ -174,7 +178,11 @@ export async function searchRestaurants(db: Db, user: User, filters: SearchFilte
     lowest_possible_total: group ? lowestTotal(groups, group) : null,
     blocked_by_profile: matching.length - safe.length,
     relax_options: relax,
-    warnings: allergenWarnings(who.allergens),
+    warnings: [
+      ...allergenWarnings(who.allergens),
+      ...(filters.query && /[^\p{Script=Latin}\p{Script=Common}]/u.test(filters.query)
+        ? ["Dish names are in English letters, so words in another script were not searched for. Search again in English letters."] : []),
+    ],
   };
 }
 

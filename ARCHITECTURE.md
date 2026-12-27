@@ -66,10 +66,14 @@ be talked out of. Here an order cannot exist without a confirmation, and a confi
 
 **What this does not prove.** The MCP server cannot see the conversation, so it cannot know that an outside assistant
 really asked its user. It guarantees that a preview was made and that exactly this order is placed. In Genie we control
-the chat, so we go further: the `yes-gate` (`src/agent/gate.ts`) accepts only a plain yes straight after a preview.
-"Yes, but make it two" is a change, not a yes. After a plain yes there is nothing left to decide, so code calls `place_order`
+the chat, so we go further: the `yes-gate` (`src/agent/gate.ts`) accepts only a plain yes straight after a preview,
+and only if Genie's last question was about placing the order. "Yes, but make it two" is a change, not a yes. A yes to "Want a drink too?" is not a yes to the order. After a plain yes there is nothing left to decide, so code calls `place_order`
 and writes the reply, with no AI involved (`src/agent/place-by-code.ts`). The model takes over only if the order cannot be
 placed, for example because the preview expired, or if the chat is in a script we have no fixed sentences for.
+
+**Two kinds of limit.** A limit the user gives for one order ("under 300") is passed as `max_total` and is hard: the preview is refused above it.
+The usual budget in the profile and the ₹2,000 line are soft: the order can go through, but only with a second confirmation id. That id does not exist
+until a first `place_order` has been refused, so an assistant cannot send both at once. As with the first yes, the server cannot see whether an outside assistant really asked.
 
 ## Guardrails
 
@@ -81,6 +85,11 @@ placed, for example because the preview expired, or if the chat is in a script w
 | Large or over-budget order | A second confirmation id, issued only after the first attempt, with the exact question to ask the user | `src/services/orders.ts` |
 | Assistant says "peanut-free" when the restaurant only lists no peanut | Search, menu and preview results carry a note with the right wording. This guides the assistant and cannot force it | `src/core/policy.ts` |
 | Model claims an order it did not place | The app shows the server's result, not the model's sentence | `src/app`, `src/components` |
+| Allergy written in an unusual way | Spacing and everyday words are understood ("shell fish", "lactose intolerant"). A word we don't know is kept and matched against dish names | `src/core/policy.ts` |
+| Dish from another city | Refused when it is added, and again at preview and order | `src/services/cart.ts`, `orders.ts` |
+| AI cancels an order by itself | `cancel_order` works in Genie only if the user asked for it in their last three messages | `src/agent/gate.ts` |
+| A value the rules don't understand | Refused by the code, and by the database's own checks | `src/db/schema.ts` |
+| Another website uses a visitor's login | The cookie is HttpOnly, Secure and SameSite=Lax, and changes sent from another site are refused | `src/http/api.ts` |
 | Faked chat history | The server stores it. The browser sends only the new message | `src/app/api/chat` |
 
 `/trust` runs 12 attacks on the live MCP server. It assumes the AI is already fooled and sends the harmful calls directly.
@@ -96,6 +105,9 @@ requests must reach a preview.
 
 Arithmetic is not left to the model. For "dinner for 4 under 800", `search_restaurants` returns finished carts from an
 exact solver (`src/core/solver.ts`). It is dynamic programming over the total rating, and is tested against brute force on 300 random menus.
+
+Genie sees the last 16 messages in full. From before that it gets only the user's own words, so an early "no mushrooms" is not forgotten in a long chat.
+"My usual" means the most ordered dishes, not the latest order.
 
 The time is not left to the model either. With `meal: "now"`, code reads the clock in India and sorts dishes that suit the
 meal to the top (`src/core/meals.ts`). It only sorts, so it can never be the reason that nothing is found.
@@ -119,6 +131,8 @@ erDiagram
 - `carts.version` goes up on every change and is part of the fingerprint.
 - `orders.quote` is a frozen copy of what the user agreed to, so later price changes cannot rewrite history.
 - `tokens` stores only hashes. `decisions` records every MCP call with its outcome, which feeds the replay page.
+- `rate_limits` holds one counter per user, address or day. It stands alone, so it is not in the diagram.
+- Demo and test accounts are not deleted afterwards. Expired tokens are deleted at each deployment.
 - Order status is calculated from the time of ordering. There is no background job that could fail or fall behind.
 
 ## What we cache, and what we don't
@@ -129,7 +143,8 @@ erDiagram
 | Genie's instructions and tools | Yes, at the model provider | They repeat in every step, and cached text costs a tenth |
 | Genie's answers | No | They depend on the user's diet, allergies, budget and cart, and on what is open. An old answer could be wrong for the next person |
 
-**Limits.** 60 messages per address and 150 in total can use a paid model each day. After that Genie goes on with a free model
+**Limits.** Each user can send 40 messages in 10 minutes. In a day, one address can send 150 and everyone together 400.
+60 messages per address and 150 in total can use a paid model each day. After that Genie goes on with a free model
 instead of stopping. That model is weaker, but the safety rules are in code, so they are the same.
 
 ## Loading
@@ -147,7 +162,7 @@ after it. Hindi letters load only when a page shows them. Together this cut the 
 | Genie calls `/mcp` over HTTP | It proves the tools are enough for any assistant | A little slower than calling functions |
 | Live tracking by server-sent events that check every 2 seconds | Works on serverless, and browsers reconnect by themselves | Up to 2 seconds late, with one open request per viewer |
 | Rate limits in Postgres | Works across server instances with nothing extra to run | One more query on limited routes |
-| Claude Haiku 5.5 through OpenRouter, with Gemini and then a free model as backups | About $0.004 per conversation, and one key reaches both | Prompts pass through a third party. The free model is slower and may be busy. Limits per user, address and day protect the credit |
+| Claude Haiku 5.5 through OpenRouter, with Gemini and then a free model as backups | About $0.002 per conversation, and one key reaches both | Prompts pass through a third party. The free model is slower and may be busy. Limits per user, address and day protect the credit |
 | Voice from Sarvam, with the browser as backup | Natural Indian speech, and it still talks if the credit runs out | Replies are sent to Sarvam as text. Limits per user, address and day protect the credit |
 | One restaurant per cart | How food delivery works | A mixed craving needs two orders |
 | Embedded Postgres for development and tests | Nothing to install, real SQL in every test | It runs one query at a time, so races are tested on Neon with `npm run check:race` |
@@ -155,5 +170,8 @@ after it. Hindi letters load only when a page shows them. Together this cut the 
 ## Known limits
 
 - Allergens come from the restaurants' own data. We say "none listed", never "allergen-free".
-- Outside assistants connect with a copied token. OAuth would be the next step.
+- Outside assistants connect with a copied token. OAuth would be the next step. A user can revoke all of their tokens at once, but not a single one.
+- Website and assistant tokens open the same routes, because Genie calls `/mcp` with the visitor's own login. Only a website login can create or revoke tokens.
+- Dish search needs English letters. In other scripts, Genie translates first, and the server says so if it did not.
+- The yes-gate knows English, Hinglish and Hindi. In other languages, the buttons under the preview work.
 - Distances are straight lines and orders are simulated.

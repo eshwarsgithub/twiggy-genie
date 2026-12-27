@@ -96,7 +96,7 @@ export function Restaurants({ user, route, cart, busy, onAdd, onOrder }: {
       <section className="title">
         <div>
           <h1>{query ? `“${query}” in ${user.city}` : `Restaurants in ${user.city}`}</h1>
-          {places && <p>{open} of {visible.length} places with food that fits your rules are open</p>}
+          {visible.length > 0 && <p>{open} of {visible.length} places with food that fits your rules are open</p>}
         </div>
         <nav aria-label="Cuisine" className="chips links">
           <a href={link({})} aria-current={!cuisine || undefined}>All</a>

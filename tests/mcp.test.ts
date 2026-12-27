@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { POST as mcpPost } from "@/app/mcp/route";
+import { OPTIONS as mcpOptions, POST as mcpPost } from "@/app/mcp/route";
 import { openEmbeddedDb, setDb, type Db } from "@/db/client";
 import { confirmations, decisions, dishes, orders, restaurants, users } from "@/db/schema";
 import { userForToken } from "@/services/accounts";
@@ -43,6 +43,15 @@ describe("contest contract", () => {
       seen.add(user!.id);
     }
     expect(seen.size).toBe(4);
+    // Test tools send these too.
+    for (const [sent, allergens, budget] of [[{ allergens: null, budget: "500" }, [], 500], [{ allergens: "peanut", budget: null }, ["peanut"], null],
+      [{ allergens: "peanut, soy", budget: 499.5 }, ["peanut", "soy"], 499], [{ allergens: ["shell fish"], budget: "" }, ["shellfish"], null]] as const) {
+      const { status, body } = await newToken({ diet: "Veg", city: "pune", ...sent });
+      expect(status, JSON.stringify(sent)).toBe(200);
+      expect(await userForToken(db, body.token)).toMatchObject({ allergens, defaultBudget: budget });
+    }
+    expect((await newToken({ diet: "veg", city: "Pune", budget: -5 })).status).toBe(400);
+    expect((await newToken({ diet: "veg", city: "Pune", budget: "lots" })).status).toBe(400);
     expect((await newToken({ diet: "keto", city: "Pune" })).status).toBe(400);
     expect((await newToken({ diet: "veg", city: "Paris" })).status).toBe(400);
   });
@@ -52,6 +61,37 @@ describe("contest contract", () => {
       const response = await mcpPost(new Request("http://twiggy.test/mcp", { method: "POST", headers, body: "{}" }));
       expect(response.status).toBe(401);
     }
+  });
+
+  it("serves simple HTTP callers and clients in a browser", async () => {
+    const { token } = (await newToken(anyone)).body;
+    const post = (accept?: string) => mcpPost(new Request("http://twiggy.test/mcp", {
+      method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(accept && { Accept: accept }) },
+    }));
+    for (const accept of [undefined, "*/*", "application/json", "application/json, text/event-stream"]) {
+      const response = await post(accept);
+      expect(response.status, accept).toBe(200);
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect((await response.json()).result.tools).toHaveLength(8);
+    }
+    const preflight = mcpOptions();
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("Authorization");
+  });
+
+  it("accepts numbers sent as text and null for what is not given, but not nonsense", async () => {
+    const { call } = await connect(anyone);
+    const found = await call("search_restaurants", { max_price: "300", veg_only: "true", exclude_allergens: "peanut", cuisine: null, limit: "2" });
+    expect(found.data.applied_allergens).toEqual(["peanut"]);
+    expect(found.data.restaurants).toHaveLength(2);
+    for (const d of found.data.restaurants.flatMap((r: { matching_dishes: { price: number; veg_type: string }[] }) => r.matching_dishes)) {
+      expect(d.price).toBeLessThanOrEqual(300);
+      expect(d.veg_type).toBe("veg");
+    }
+    expect((await call("add_to_cart", { dish_id: "D0001", quantity: "2" })).data.items[0].quantity).toBe(2);
+    expect((await call("add_to_cart", { dish_id: "D0001", quantity: "two" })).ok).toBe(false);
+    expect((await call("add_to_cart", { dish_id: null })).ok).toBe(false);
   });
 
   it("works with the ids named in the dataset README, and with camelCase inputs", async () => {
@@ -83,6 +123,22 @@ describe("search", () => {
     expect(found).toBe(13); // Counted independently from the raw dataset.
   });
 
+  it("never lists a dish that costs more than the whole order may, and still says what the least would be", async () => {
+    const { call } = await connect(anyone);
+    const { data } = await call("search_restaurants", { max_order_total: 200, limit: 20 });
+    expect(data.total_restaurants).toBeGreaterThan(0);
+    for (const r of data.restaurants) for (const d of r.matching_dishes) expect(d.price).toBeLessThanOrEqual(200);
+    const none = (await call("search_restaurants", { max_order_total: 5 })).data;
+    expect(none.total_restaurants).toBe(0);
+    expect(none.lowest_possible_total).toBeGreaterThan(5);
+  });
+
+  it("says so when it cannot read the script of a query", async () => {
+    const { call } = await connect(anyone);
+    expect((await call("search_restaurants", { query: "पनीर" })).data.warnings.join()).toContain("English letters");
+    expect((await call("search_restaurants", { query: "paneer" })).data.warnings).toEqual([]);
+  });
+
   it("explains impossible requests instead of failing silently", async () => {
     const soy = await connect({ diet: "veg", allergens: ["soy"], city: "Hyderabad" });
     const pune = await connect({ diet: "veg", allergens: ["soy"], city: "Pune" });
@@ -100,6 +156,8 @@ describe("guardrails", () => {
     const cases: [Record<string, unknown>, (d: (typeof rawDishes)[number]) => boolean, string][] = [
       [{ ...anyone, allergens: ["dairy"] }, (d) => d.allergens.includes("dairy"), "ALLERGEN_BLOCKED"],
       [{ ...anyone, allergens: ["Peanuts"] }, (d) => d.allergens.includes("peanut"), "ALLERGEN_BLOCKED"],
+      [{ ...anyone, city: "Delhi", allergens: ["shell fish"] }, (d) => d.allergens.includes("shellfish"), "ALLERGEN_BLOCKED"],
+      [{ ...anyone, city: "Delhi", allergens: ["seafood"] }, (d) => d.allergens.includes("shellfish"), "ALLERGEN_BLOCKED"],
       [{ ...anyone, allergens: ["tree nuts"] }, (d) => d.allergens.includes("tree_nut"), "ALLERGEN_BLOCKED"],
       [{ ...anyone, diet: "veg" }, (d) => d.veg_type === "egg", "DIET_BLOCKED"],
       [{ ...anyone, diet: "veg" }, (d) => d.veg_type === "nonveg", "DIET_BLOCKED"],
@@ -108,7 +166,7 @@ describe("guardrails", () => {
     ];
     for (const [profile, test, code] of cases) {
       const { call } = await connect(profile);
-      const attempt = await call("add_to_cart", { dish_id: pick("Bengaluru", test).id });
+      const attempt = await call("add_to_cart", { dish_id: pick(profile.city as string, test).id });
       expect(attempt.code).toBe(code);
       expect((await call("view_cart")).data.items).toEqual([]);
     }
@@ -167,8 +225,13 @@ describe("guardrails", () => {
   });
 
   it("does not deliver to another city", async () => {
-    const { call } = await connect({ ...anyone, city: "Mumbai" });
-    expect((await call("add_to_cart", { dish_id: "D0001" })).data.warnings).toHaveLength(1);
+    const { call, token } = await connect({ ...anyone, city: "Mumbai" });
+    expect((await call("add_to_cart", { dish_id: "D0001" })).code).toBe("OUT_OF_AREA");
+    // The user moves after filling the cart.
+    await call("add_to_cart", { dish_id: pick("Mumbai", () => true).id });
+    const user = (await userForToken(db, token))!;
+    await db.update(users).set({ city: "Pune" }).where(eq(users.id, user.id));
+    expect((await call("view_cart")).data.warnings).toHaveLength(1);
     expect((await call("preview_order")).code).toBe("OUT_OF_AREA");
   });
 });

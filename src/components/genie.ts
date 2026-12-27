@@ -3,7 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type DynamicToolUIPart, type UIMessage } from "ai";
 import { useEffect } from "react";
-import { rupees, type Cart, type Item, type Order, type Preview, type SearchResult } from "./api";
+import { forPeople, rupees, type Cart, type Item, type Order, type Preview, type SearchResult } from "./api";
 
 export const textOf = (message: UIMessage) => message.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
 export const toolsOf = (message: UIMessage) => message.parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool");
@@ -12,7 +12,7 @@ export const toolError = (part: DynamicToolUIPart): ToolError | undefined =>
   part.state === "output-error" ? { message: part.errorText }
     : (part.output as { error?: ToolError } | undefined)?.error;
 /** The refusal without the words that are meant for the model. */
-export const refusal = (part: DynamicToolUIPart) => (toolError(part)?.message ?? "").split(/ (?:Ask the user|Call preview_order)/)[0]!;
+export const refusal = (part: DynamicToolUIPart) => forPeople(toolError(part)?.message ?? "");
 
 /** The chat's state. It lives above the screens, so a reply keeps arriving while the user looks at a menu. */
 export function useGenie(id: string, initial: UIMessage[], onToolDone: () => void) {

@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { lt } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ensureTestLogins } from "@/services/accounts";
 import * as schema from "./schema";
@@ -38,6 +39,7 @@ export async function setupPostgres(url: string) {
   await migrate(db, { migrationsFolder: MIGRATIONS });
   await seedCatalogue(db);
   await ensureTestLogins(db);
+  await db.delete(schema.tokens).where(lt(schema.tokens.expiresAt, new Date())); // They no longer work, so only take up space.
   await pool.end();
 }
 

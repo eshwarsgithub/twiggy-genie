@@ -32,6 +32,19 @@ describe("diet and allergen rules", () => {
     expect(parseDiet("keto")).toBeNull();
   });
 
+  it("blocks an allergen however it is written", () => {
+    const same: [string, string[]][] = [
+      ["shell fish", ["shellfish"]], ["Shell-Fish", ["shellfish"]], ["seafood", ["fish", "shellfish"]], ["sea food allergy", ["fish", "shellfish"]],
+      ["lobster", ["shellfish"]], ["oysters", ["shellfish"]], ["pea nuts", ["peanut"]], ["roasted peanuts", ["peanut"]], ["treenuts", ["tree_nut"]], ["tree_nut", ["tree_nut"]],
+      ["lactose intolerant", ["dairy"]], ["milk products", ["dairy"]], ["dairy-free", ["dairy"]], ["allergic to soya beans", ["soy"]],
+      ["gluten intolerance", ["gluten"]], ["eggs and milk", ["dairy", "egg"]], ["peanut, soy", ["peanut", "soy"]], ["None", []], ["N/A", []],
+    ];
+    for (const [written, meant] of same) expect(normaliseAllergens([written]), written).toEqual(meant);
+    expect(normaliseAllergens(["mushroom"])).toEqual(["mushroom"]);
+    expect(normaliseAllergens(["constructor"])).toEqual(["constructor"]);
+    for (const [written] of same) expect(normaliseAllergens(normaliseAllergens([written])), written).toEqual(normaliseAllergens([written]));
+  });
+
   it("keeps allergens the dataset does not track, and uses the dish name", () => {
     const allergens = normaliseAllergens(["Fish"]);
     expect(allergens).toEqual(["fish"]);

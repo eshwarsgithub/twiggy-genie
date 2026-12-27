@@ -3,6 +3,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { dynamicTool, jsonSchema, type ToolSet } from "ai";
 import type { Approval } from "./gate";
 
+const ASK_BEFORE_CANCEL = { error: { code: "NOT_ASKED", message: "The user has not asked to cancel. Ask them first, and wait for their answer." } };
+
 export type CallTool = (name: string, args?: Record<string, unknown>) => Promise<unknown>;
 
 /** Connects to Twiggy's MCP server over HTTP, exactly as Claude or Cursor would. */
@@ -29,16 +31,17 @@ export type McpConnection = Awaited<ReturnType<typeof connectMcp>>;
 
 /**
  * Gives the model the MCP tools. place_order is only there when the user has just approved an order,
- * takes no input from the model, and works once per turn.
+ * takes no input from the model, and works once per turn. cancel_order works only if the user has asked to cancel.
  */
-export function toolsForTurn(mcp: Pick<McpConnection, "tools" | "call">, approval: Approval | null): ToolSet {
+export function toolsForTurn(mcp: Pick<McpConnection, "tools" | "call">, approval: Approval | null, mayCancel = false): ToolSet {
   const set: ToolSet = {};
   for (const tool of mcp.tools) {
     if (tool.name === "place_order") continue;
     set[tool.name] = dynamicTool({
       description: tool.description,
       inputSchema: jsonSchema(tool.inputSchema as Parameters<typeof jsonSchema>[0]),
-      execute: (input) => mcp.call(tool.name, input as Record<string, unknown>),
+      execute: async (input) => (tool.name === "cancel_order" && !mayCancel ? ASK_BEFORE_CANCEL
+        : mcp.call(tool.name, input as Record<string, unknown>)),
     });
   }
   if (approval) {

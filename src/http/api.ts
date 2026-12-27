@@ -26,7 +26,7 @@ export function clientIp(request: Request) {
 export async function readBody<T extends z.ZodType>(request: Request, schema: T): Promise<z.output<T>> {
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse((await request.text()) || "{}"); // With no body, the schema says which fields are missing.
   } catch {
     throw new RuleError("INVALID_JSON", "Send a JSON body.", 400);
   }
@@ -58,9 +58,16 @@ export function publicRoute(handler: (request: Request, db: Db) => Promise<Resul
   };
 }
 
+/** Browsers say where a request comes from. Another site must not be able to use a visitor's cookie to change things. */
+function fromAnotherSite(request: Request) {
+  const site = request.headers.get("sec-fetch-site");
+  return request.method !== "GET" && !bearerToken(request) && (site === "cross-site" || site === "same-site");
+}
+
 export function userRoute(handler: (request: Request, db: Db, user: User, params: Params) => Promise<Result>) {
   return async (request: Request, context: Context) => {
     try {
+      if (fromAnotherSite(request)) throw new RuleError("OTHER_SITE", "This request came from another website.", 403);
       const db = await getDb();
       const token = bearerToken(request) ?? sessionToken(request);
       const user = token ? await userForToken(db, token) : null;

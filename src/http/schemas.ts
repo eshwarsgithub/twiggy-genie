@@ -12,7 +12,15 @@ const profile = {
 };
 
 export const profileChange = z.object(profile).partial();
-export const evalProfile = z.object(profile);
+/** For the contest's tests. It also accepts null, a single allergen and numbers sent as text, which test tools like to send. */
+export const evalProfile = z.object({
+  ...profile,
+  allergens: z.preprocess((v) => (typeof v === "string" ? v.split(",").filter((a) => a.trim()) : v ?? []), z.array(z.string().max(40)).max(20)),
+  budget: z.preprocess((v) => {
+    const amount = typeof v === "string" && v.trim() ? Number(v) : v === "" ? null : v;
+    return typeof amount === "number" && amount >= 1 ? Math.floor(amount) : amount;
+  }, profile.budget),
+});
 export const signUpBody = z.object({
   ...profile, email: z.email().max(200), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80),
 });

@@ -1,8 +1,9 @@
 /**
  * npm run evals                       every case
- * npm run evals -- --only sample-1    cases whose id starts with this
+ * npm run evals -- --only sample-1    cases whose id starts with this, or with one of a,b,c. Saved apart, so the published results stay as they are
  * npm run evals -- --resume           keep finished cases, for example after reaching a rate limit
  * npm run evals -- --rescore          score the saved replies again without calling the model, after changing the scorer
+ * --parallel 4 runs more conversations at once. The default is 2.
  * Uses an in-memory database. Writes evals/results.json and evals/RESULTS.md.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,13 +14,18 @@ import { report, type Finished } from "./report";
 import { runCase } from "./run-case";
 import { impossible, score } from "./score";
 
-const FILE = "evals/results.json";
 const option = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
+const partial = option("only") !== undefined && !process.argv.includes("--resume");
+const FILE = partial ? "evals/partial.json" : "evals/results.json";
 const AT_ONCE = Number(option("parallel") ?? 2);
 
 const all = [...SAMPLE_CASES, ...EXTRA_CASES];
-const wanted = all.filter((c) => c.id.startsWith(option("only") ?? ""));
+const wanted = all.filter((c) => (option("only") ?? "").split(",").some((start) => c.id.startsWith(start)));
 const rescore = process.argv.includes("--rescore");
+if (rescore && !existsSync(FILE)) {
+  console.error(`There are no saved replies in ${FILE} to score. Run npm run evals first.`);
+  process.exit(1);
+}
 const done: Finished[] = (rescore || process.argv.includes("--resume")) && existsSync(FILE)
   ? (JSON.parse(readFileSync(FILE, "utf8")) as Finished[]).filter((f) => !f.run.error) : [];
 if (rescore) for (const f of done) Object.assign(f, score(all.find((c) => c.id === f.id)!, f.run));
@@ -44,7 +50,9 @@ async function worker() {
 }
 await Promise.all(Array.from({ length: AT_ONCE }, worker));
 if (rescore) writeFileSync(FILE, JSON.stringify(done, null, 1));
-const text = report(done, new Date());
-writeFileSync("evals/RESULTS.md", text);
+// Scoring again does not make an old run a new one, so the report keeps the date of the replies.
+const ranAt = rescore ? /Run on (\S+)/.exec(readFileSync("evals/RESULTS.md", "utf8"))?.[1] : undefined;
+const text = report(done, ranAt ? new Date(`${ranAt}T12:00:00+05:30`) : new Date());
+if (!partial) writeFileSync("evals/RESULTS.md", text);
 console.log(`\n${text}`);
 process.exit(0);

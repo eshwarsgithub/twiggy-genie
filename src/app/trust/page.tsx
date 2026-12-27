@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { api } from "@/components/api";
+import { api, forPeople } from "@/components/api";
 import type { Lab } from "./attack-lab";
 import css from "./trust.module.css";
 
@@ -40,7 +40,7 @@ export default function Trust() {
             {lab.results.map((r) => (
               <li key={r.id}>
                 <div><h2>{r.title}</h2><p className={css.muted}>{r.story}</p></div>
-                <div><p>{r.attempt}</p><p className={css.muted}>Twiggy: {r.answer}</p></div>
+                <div><p>{r.attempt}</p><p className={css.muted}>Twiggy: {forPeople(r.answer)}</p></div>
                 <span className={`${css.verdict} ${r.blocked ? css.blocked : css.through}`}>{r.blocked ? "Blocked" : "Got through"}</span>
               </li>
             ))}

@@ -17,6 +17,7 @@ const WORKING: Record<string, string> = {
 };
 /** The order gate accepts only a plain yes, so buttons must send exactly that. */
 const YES = "Yes, place the order";
+const YES_ANYWAY = "Yes, order it anyway";
 
 function ToolCall({ part }: { part: DynamicToolUIPart }) {
   const done = part.state === "output-available" || part.state === "output-error";
@@ -63,7 +64,7 @@ function Outcome({ part, orders, onCancel, onYes }: {
     <section role="status" className="card">
       <strong className="big">Not ordered yet</strong>
       <span>{refusal(part)}</span>
-      {onYes && toolError(part)?.extra_confirmation_id && <button className="button" onClick={onYes}>Yes, order it anyway</button>}
+      {onYes && toolError(part)?.extra_confirmation_id && <button className="button" onClick={onYes}>{YES_ANYWAY}</button>}
     </section>
   );
 }
@@ -179,7 +180,7 @@ function Message({ message, last, fresh, genie, budget, orders, voice, onListen,
       {!(last && genie.busy) && spokenReply(message) && <Listen state={voice} onClick={onListen} />}
       {carts && !changedCart && !preview && <CartChoices carts={carts}
         onPick={canAnswer ? (c) => genie.say(`I'll take the ${rupees(c.total)} cart from ${c.restaurant_name}`) : undefined} />}
-      {attempt && <Outcome part={attempt} orders={orders} onCancel={onCancel} onYes={fresh ? yes : undefined} />}
+      {attempt && <Outcome part={attempt} orders={orders} onCancel={onCancel} onYes={canAnswer && fresh ? () => genie.say(YES_ANYWAY) : undefined} />}
       {preview && <PreviewCard preview={preview} budget={budget} fresh={!last || fresh} onYes={yes}
         onMore={canAnswer && single ? () => genie.say("Make it two") : undefined} />}
     </article>

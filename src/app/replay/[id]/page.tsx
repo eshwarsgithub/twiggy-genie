@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { api, rupees } from "@/components/api";
+import { api, forPeople, rupees } from "@/components/api";
 import css from "../../trust/trust.module.css";
 
 type Replay = {
@@ -16,6 +16,11 @@ type Replay = {
 const LABELS: Record<string, string> = {
   search_restaurants: "Searched", get_menu: "Read a menu", add_to_cart: "Changed the cart", view_cart: "Checked the cart",
   preview_order: "Prepared a preview", place_order: "Placed the order", track_order: "Checked the order", cancel_order: "Cancelled",
+};
+/** What a refused step was, since it did not happen. */
+const TRIED: Record<string, string> = {
+  add_to_cart: "Tried to change the cart", preview_order: "Tried to prepare a preview", place_order: "Tried to place the order",
+  cancel_order: "Tried to cancel",
 };
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -56,8 +61,8 @@ export default function ReplayPage() {
               <li key={`${s.at}${s.tool}`}>
                 <span className={css.muted}>{time(s.at)}</span>
                 <div>
-                  <strong>{LABELS[s.tool] ?? s.tool}</strong>
-                  <p>{s.summary}</p>
+                  <strong>{(s.outcome !== "ok" && TRIED[s.tool]) || (LABELS[s.tool] ?? s.tool)}</strong>
+                  <p>{forPeople(s.summary)}</p>
                   <details><summary className={css.muted}>What the assistant asked for</summary><pre>{JSON.stringify(s.input, null, 2)}</pre></details>
                 </div>
                 <span className={`${css.verdict} ${s.outcome === "ok" ? css.blocked : css.through}`}>{s.outcome === "ok" ? "Allowed" : "Refused"}</span>

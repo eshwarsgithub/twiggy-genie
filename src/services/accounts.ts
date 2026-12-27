@@ -69,6 +69,18 @@ export async function revokeToken(db: Db, token: string) {
   await db.delete(tokens).where(eq(tokens.hash, sha256(token)));
 }
 
+/** Disconnects every assistant. The website stays logged in. */
+export async function revokeMcpTokens(db: Db, userId: string) {
+  const gone = await db.delete(tokens).where(and(eq(tokens.userId, userId), eq(tokens.kind, "mcp"))).returning({ hash: tokens.hash });
+  return gone.length;
+}
+
+/** An assistant's token must not be able to create more tokens, so only a logged-in website can. */
+export async function isWebsiteSession(db: Db, token: string) {
+  const [row] = await db.select({ kind: tokens.kind }).from(tokens).where(eq(tokens.hash, sha256(token)));
+  return row?.kind === "session";
+}
+
 export async function userForToken(db: Db, token: string): Promise<User | null> {
   const [row] = await db.select({ user: users }).from(tokens)
     .innerJoin(users, eq(users.id, tokens.userId))

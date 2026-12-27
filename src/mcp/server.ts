@@ -74,5 +74,8 @@ export async function handleMcp(db: Db, user: User, request: Request): Promise<R
   const server = createServer(db, user);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
-  return transport.handleRequest(request, { parsedBody });
+  // Answers are always JSON, so a caller that forgets to say it also accepts an event stream is still served.
+  const headers = new Headers(request.headers);
+  headers.set("accept", "application/json, text/event-stream");
+  return transport.handleRequest(new Request(request.url, { method: "POST", headers }), { parsedBody });
 }

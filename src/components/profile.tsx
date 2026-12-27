@@ -13,6 +13,13 @@ function Connect() {
       setNote("");
     } catch (e) { setNote((e as Error).message); }
   }
+  async function disconnect() {
+    try {
+      const { revoked } = await api<{ revoked: number }>("/api/tokens", "DELETE");
+      setToken("");
+      setNote(revoked === 0 ? "No assistant was connected." : "Done. Every assistant is disconnected, and its token no longer works.");
+    } catch (e) { setNote((e as Error).message); }
+  }
   return (
     <section className="connect">
       <h2>Order from Claude or Cursor</h2>
@@ -24,6 +31,7 @@ function Connect() {
         <code>{token}</code>
         <button className="button yellow" onClick={() => navigator.clipboard.writeText(token).then(() => setNote("Copied."), () => setNote("Couldn't copy. Select the token and copy it."))}>Copy token</button>
       </> : <button className="button yellow" onClick={create}>Create a token</button>}
+      <button className="link" onClick={disconnect}>Disconnect all assistants</button>
       {note && <p role="status">{note}</p>}
       <a href="/trust">See how the rules hold up when an assistant is fooled</a>
       <p className="small">Shown once and valid for 60 days. Keep it private: it can place orders as you.</p>

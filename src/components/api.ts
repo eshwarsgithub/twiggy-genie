@@ -47,6 +47,9 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   return data as T;
 }
 
+/** A refusal without the words that are meant for an assistant, such as "Call preview_order again". */
+export const forPeople = (message: string) => message.split(/ (?:Ask the user|Call preview_order)/)[0]!;
+
 export const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 export const plain = (word: string) => word.replaceAll("_", " ");
 export const DIET_NAMES: Record<string, string> = { veg: "Veg", jain: "Jain", eggetarian: "Eggetarian", nonveg: "Non-veg" };

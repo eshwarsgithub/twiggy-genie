@@ -10,6 +10,9 @@ import { allergenWarnings, findDish, type Restaurant } from "./catalogue";
 
 export const MAX_QUANTITY = 50;
 
+export const outOfArea = (restaurant: Restaurant, user: User) =>
+  new RuleError("OUT_OF_AREA", `${restaurant.name} is in ${restaurant.city} and cannot deliver to ${user.city}.`);
+
 /** Returns the user's cart, creating it if needed, and locks it until the transaction ends. */
 export async function lockCart(tx: Db, userId: string) {
   await tx.insert(carts).values({ userId, extraAllergens: [] }).onConflictDoNothing();
@@ -56,7 +59,7 @@ export async function viewCart(db: Db, user: User) {
   const total = quote?.total ?? 0;
   const warnings = allergenWarnings(cart.who.allergens);
   if (cart.restaurant && cart.restaurant.city !== user.city) {
-    warnings.push(`${cart.restaurant.name} is in ${cart.restaurant.city} and cannot deliver to ${user.city}.`);
+    warnings.push(outOfArea(cart.restaurant, user).message);
   }
   if (cart.restaurant && !cart.restaurant.isOpen) warnings.push(`${cart.restaurant.name} is closed.`);
   return {
@@ -105,6 +108,7 @@ export async function changeCart(db: Db, user: User, change: CartChange) {
       if (!restaurant.isOpen) {
         throw new RuleError("RESTAURANT_CLOSED", `${restaurant.name} is closed and cannot take orders.`);
       }
+      if (restaurant.city !== user.city) throw outOfArea(restaurant, user);
       if (switching && !change.replace_cart) {
         throw new RuleError("DIFFERENT_RESTAURANT",
           "Your cart has dishes from another restaurant. Ask the user, then retry with replace_cart: true to start over.");

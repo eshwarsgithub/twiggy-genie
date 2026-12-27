@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
+import { sql } from "drizzle-orm";
 import {
-  bigserial, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid,
+  bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import type { Diet } from "@/core/policy";
 import type { OrderQuote } from "@/core/types";
@@ -21,7 +22,12 @@ export const users = pgTable("users", {
   lng: doublePrecision("lng").notNull(),
   defaultBudget: integer("default_budget"),
   createdAt: createdAt(),
-});
+}, (t) => [
+  // The code checks these too. Here, the database itself refuses a value that the safety rules would not understand.
+  check("users_diet_known", sql`${t.diet} in ('veg', 'jain', 'eggetarian', 'nonveg')`),
+  check("users_kind_known", sql`${t.kind} in ('member', 'demo', 'eval')`),
+  check("users_budget_positive", sql`${t.defaultBudget} > 0`),
+]);
 
 /** Only a SHA-256 hash is stored, so a leaked database cannot be used to log in. */
 export const tokens = pgTable("tokens", {
@@ -30,7 +36,10 @@ export const tokens = pgTable("tokens", {
   kind: text("kind").$type<"session" | "mcp">().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
-});
+}, (t) => [
+  index("tokens_user_idx").on(t.userId),
+  check("tokens_kind_known", sql`${t.kind} in ('session', 'mcp')`),
+]);
 
 export const restaurants = pgTable("restaurants", {
   id: text("id").primaryKey(),
@@ -58,7 +67,11 @@ export const dishes = pgTable("dishes", {
   price: integer("price").notNull(),
   prepMinutes: integer("prep_minutes").notNull(),
   rating: doublePrecision("rating").notNull(),
-}, (t) => [index("dishes_restaurant_idx").on(t.restaurantId)]);
+}, (t) => [
+  index("dishes_restaurant_idx").on(t.restaurantId),
+  check("dishes_veg_type_known", sql`${t.vegType} in ('veg', 'egg', 'nonveg')`),
+  check("dishes_price_positive", sql`${t.price} > 0`),
+]);
 
 /** One cart per user. `version` goes up on every change, which voids older confirmations. */
 export const carts = pgTable("carts", {
@@ -73,7 +86,10 @@ export const cartItems = pgTable("cart_items", {
   userId: uuid("user_id").notNull().references(() => carts.userId, { onDelete: "cascade" }),
   dishId: text("dish_id").notNull().references(() => dishes.id),
   quantity: integer("quantity").notNull(),
-}, (t) => [primaryKey({ columns: [t.userId, t.dishId] })]);
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.dishId] }),
+  check("cart_items_quantity_range", sql`${t.quantity} between 1 and 50`),
+]);
 
 export const confirmations = pgTable("confirmations", {
   id: text("id").primaryKey(),
@@ -99,7 +115,10 @@ export const orders = pgTable("orders", {
   total: integer("total").notNull(),
   placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
-}, (t) => [index("orders_user_idx").on(t.userId, t.placedAt)]);
+}, (t) => [
+  index("orders_user_idx").on(t.userId, t.placedAt),
+  check("orders_total_positive", sql`${t.total} > 0`),
+]);
 
 /** Every tool call and its outcome. This feeds the decision replay and the attack lab. */
 export const decisions = pgTable("decisions", {

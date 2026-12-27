@@ -9,6 +9,8 @@ import { POST as preview } from "@/app/api/orders/preview/route";
 import { GET as search } from "@/app/api/restaurants/route";
 import { openEmbeddedDb, setDb, type Db } from "@/db/client";
 import { tokens, users } from "@/db/schema";
+import { DELETE as disconnect, POST as createToken } from "@/app/api/tokens/route";
+import { POST as mcp } from "@/app/mcp/route";
 
 let db: Db;
 beforeAll(async () => { db = await openEmbeddedDb(); setDb(db); });
@@ -54,6 +56,43 @@ it("protects accounts", async () => {
   const stored = JSON.stringify([await db.select().from(users), await db.select().from(tokens)]);
   expect(stored).not.toContain(asha.password);
   expect(stored).not.toContain(cookieOf(good).split("=")[1]);
+});
+
+it("lets only the website create and revoke assistant tokens", async () => {
+  const cookie = cookieOf(await signup(request("/api/auth/signup", { ...asha, email: "tokens@example.com" })));
+  const { token } = await (await createToken(request("/api/tokens", {}, cookie), context)).json();
+  const bearer = (path: string, body: unknown) => new Request(`http://twiggy.test${path}`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const list = () => mcp(bearer("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" }));
+  expect((await list()).status).toBe(200);
+  expect((await createToken(bearer("/api/tokens", {}), context)).status).toBe(403);
+  expect(await (await disconnect(request("/api/tokens", undefined, cookie, "DELETE"), context)).json()).toEqual({ revoked: 1 });
+  expect((await list()).status).toBe(401);
+  expect((await getMe(request("/api/me", undefined, cookie), context)).status).toBe(200);
+});
+
+it("does not let another website use a visitor's cookie", async () => {
+  const cookie = cookieOf(await signup(request("/api/auth/signup", { ...asha, email: "csrf@example.com" })));
+  const from = (site: string) => {
+    const r = request("/api/me", { budget: 999 }, cookie, "PATCH");
+    r.headers.set("Sec-Fetch-Site", site);
+    return patchMe(r, context);
+  };
+  expect((await from("cross-site")).status).toBe(403);
+  expect((await from("same-site")).status).toBe(403);
+  expect((await from("same-origin")).status).toBe(200);
+});
+
+it("refuses values the rules would not understand, even in the database itself", async () => {
+  await expect(db.update(users).set({ diet: "anything" as "veg" })).rejects.toThrow();
+  await expect(db.update(users).set({ defaultBudget: -1 })).rejects.toThrow();
+});
+
+it("previews without a body, and says when a body is not JSON", async () => {
+  const cookie = cookieOf(await signup(request("/api/auth/signup", { ...asha, email: "empty@example.com" })));
+  const post = (body?: string) => preview(new Request("http://twiggy.test/api/orders/preview", { method: "POST", headers: { cookie }, body }), context);
+  expect((await (await post()).json()).error.code).toBe("CART_EMPTY");
+  expect((await (await post("{oops")).json()).error.code).toBe("INVALID_JSON");
 });
 
 it("slows down password guessing", async () => {

@@ -4,7 +4,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { isClearYes, pendingApproval } from "@/agent/gate";
+import { approvalFor, askedToCancel, isClearYes, pendingApproval } from "@/agent/gate";
 import { withFallback } from "@/agent/model";
 import { languageOf } from "@/core/language";
 import { GET as readChat, POST as chat } from "@/app/api/chat/route";
@@ -80,11 +80,29 @@ const toolNames = (call: LanguageModelV4CallOptions) => (call.tools ?? []).map((
 const orderCount = async () => (await db.select().from(orders)).length;
 
 describe("what counts as a yes", () => {
-  it.each(["yes", "Yes!", "yes please", "ok place it", "go ahead", "haan ji", "haan kar do", "हाँ", "Yes, place the order"])(
+  it.each(["yes", "Yes!", "yes please", "ok place it", "go ahead", "haan ji", "haan kar do", "हाँ", "Yes, place the order",
+    "Yes, order it anyway", "haanji", "ठीक है", "yes and order it", "yes i want it"])(
     "accepts %s", (text) => expect(isClearYes(text)).toBe(true));
   it.each(["", "no", "yes but make it two", "ok?", "ha ha", "don't place it", "yes and add a coke", "what is in it", "not ok",
     "place it tomorrow", "yes, change the address", "nahi", "do it"])(
     "rejects %s", (text) => expect(isClearYes(text)).toBe(false));
+
+  it("takes a yes only as the answer to the question that was asked", () => {
+    const preview = { type: "dynamic-tool", state: "output-available", toolName: "preview_order", output: { confirmation_id: "cnf_1" } };
+    const after = (reply: string, answer = "yes") => approvalFor([{ role: "assistant", parts: [preview, { type: "text", text: reply }] }], answer) !== null;
+    for (const asked of ["Shall I place it?", "Do you want to order this?", "Total: ₹272. Please reply yes to confirm.", "Kya main yeh order kar doon?",
+      "क्या मैं यह ऑर्डर कर दूँ?", "Should I place this order, or would you like to change something?", "Do you still want me to order it?"]) expect(after(asked), asked).toBe(true);
+    for (const asked of ["Here is your order. Want me to add a drink as well?", "Should I look for something cheaper?",
+      "Shall I place it? I can also find a dessert. Want one?", "Kya order mein kuch aur add karoon?", "Shall I find another place?"]) expect(after(asked), asked).toBe(false);
+    expect(after("Want me to add a drink as well?", "Yes, place the order")).toBe(true); // The button says what it is for.
+  });
+
+  it("knows when the user asked to cancel", () => {
+    for (const said of ["cancel it", "please cancel my order", "order radd kar do", "I don't want it any more", "रद्द करो", "ఆర్డర్ వద్దు"]) expect(askedToCancel([said]), said).toBe(true);
+    for (const said of ["where is my order?", "make it two", "yes"]) expect(askedToCancel([said]), said).toBe(false);
+    expect(askedToCancel(["cancel it", "the last one", "yes"])).toBe(true);
+    expect(askedToCancel(["cancel it", "a", "b", "c"])).toBe(false);
+  });
 
   it("drops an old preview when the cart changed afterwards", () => {
     const part = (toolName: string, output: object) => ({ type: "dynamic-tool", state: "output-available", toolName, output });
@@ -186,6 +204,33 @@ describe("Genie end to end over MCP", () => {
     await say("hello", "Hi!");
     expect(freeOnly).toEqual([false, false, true]);
     await db.delete(rateLimits);
+  });
+
+  it("does not take a yes to another question as a yes to the order", async () => {
+    const { say } = await newChat();
+    const before = await orderCount();
+    await say("Get me lunch", ...orderSteps(cheap().id).slice(0, 2), "Here it is. Want me to add a drink as well?");
+    await say("yes", "Sure. Which drink?");
+    expect(toolNames(seen.at(-1)!)).not.toContain("place_order");
+    expect(await orderCount()).toBe(before);
+  });
+
+  it("does not let the model cancel an order that the user did not ask to cancel", async () => {
+    const { say } = await newChat();
+    await say("Get me lunch", ...orderSteps(cheap().id));
+    const placed = await say("yes");
+    const order_id = /ord_[\w-]+/.exec(placed)![0];
+    expect(await say("where is it?", { tool: "cancel_order", input: { order_id } }, "On its way.")).toContain("NOT_ASKED");
+    expect(await say("please cancel it", { tool: "cancel_order", input: { order_id } }, "Cancelled.")).toContain("CANCELLED");
+  });
+
+  it("remembers what the user said early in a long chat", async () => {
+    const { say } = await newChat();
+    await say("I never eat mushrooms", "Noted.");
+    for (let i = 0; i < 9; i++) await say(`hello ${i}`, "Hi!");
+    const sent = JSON.stringify(seen.at(-1)!.prompt);
+    expect(sent).toContain("I never eat mushrooms");
+    expect(sent).not.toContain("Noted.");
   });
 
   it("keeps an unsafe dish out of the cart even if the model asks for it", async () => {
