@@ -54,9 +54,9 @@ export function Icon({ name, size = 20 }: { name: keyof typeof ICONS; size?: num
 export function Stepper({ name, quantity, onSet }: { name: string; quantity: number; onSet: (quantity: number) => void }) {
   return (
     <span className="stepper">
-      <button aria-label={`One less ${name}`} onClick={() => onSet(quantity - 1)}>−</button>
+      <button title={quantity === 1 ? "Remove" : "One less"} aria-label={`One less ${name}`} onClick={() => onSet(quantity - 1)}>−</button>
       {quantity}
-      <button aria-label={`One more ${name}`} onClick={() => onSet(quantity + 1)}>+</button>
+      <button title="One more" aria-label={`One more ${name}`} onClick={() => onSet(quantity + 1)}>+</button>
     </span>
   );
 }

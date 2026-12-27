@@ -39,7 +39,7 @@ export function Shell({ user, route, inCart, children }: { user: User; route: Ro
         <form role="search" onSubmit={search}>
           <Icon name="search" />
           <input key={route.filters.get("query")} name="query" type="search" maxLength={100} defaultValue={route.filters.get("query") ?? ""}
-            aria-label="Search restaurants and dishes" placeholder="Search restaurants and dishes" />
+            aria-label="Search restaurants and dishes" placeholder="Search food or places" />
         </form>
         <nav aria-label="Main">
           {TABS.map(([view, label, icon]) => (

@@ -45,6 +45,6 @@ export function VoiceButton({ onStart, onText, onProblem }: {
   }
   return (
     <button type="button" className={`voice ${listening ? "listening" : ""}`} aria-pressed={listening}
-      aria-label={listening ? "Stop listening" : "Speak to Genie"} onClick={toggle}><Icon name="mic" size={24} /></button>
+      title={listening ? "Stop listening" : "Speak to Genie"} aria-label={listening ? "Stop listening" : "Speak to Genie"} onClick={toggle}><Icon name="mic" size={24} /></button>
   );
 }

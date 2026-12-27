@@ -294,7 +294,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
         <input aria-label="Message Genie" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000}
           placeholder={messages.length ? "Something less spicy" : "Spicy veg dinner under ₹300"} />
         <VoiceButton onStart={() => { hush(); allowSound(); setAloud(true); }} onText={setDraft} onProblem={setVoiceProblem} />
-        <button aria-label="Send" disabled={busy || !draft.trim()}><Icon name="send" size={24} /></button>
+        <button title="Send" aria-label="Send" disabled={busy || !draft.trim()}><Icon name="send" size={24} /></button>
       </form>
     </aside>
   );
