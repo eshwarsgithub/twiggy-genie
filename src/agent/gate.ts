@@ -4,6 +4,9 @@
  */
 export type Approval = { confirmationId: string; extraConfirmationId?: string };
 
+/** What the "Review order" buttons say. Code answers it with a preview, so ordering never depends on the model guessing that step. */
+export const SHOW_ORDER = "Show me my order";
+
 type Part = { type: string; text?: string; toolName?: string; state?: string; output?: unknown };
 type Message = { role: string; parts: Part[] };
 

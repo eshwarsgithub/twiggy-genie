@@ -3,6 +3,7 @@
 import type { DynamicToolUIPart, UIMessage } from "ai";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { dietName, itemCount, itemList, plain, rupees, type Cart, type Order, type Preview, type SearchResult, type SuggestedCart } from "./api";
+import { SHOW_ORDER } from "@/agent/gate";
 import { mealAt, mealName } from "@/core/meals";
 import { DishArt, Icon } from "./dish";
 import { describe, matchesCart, refusal, textOf, toolError, toolsOf, type Genie } from "./genie";
@@ -292,7 +293,7 @@ export function Chat({ genie, cart, budget, orders, onSet, onCancel, onNew }: {
         {problem && <p role="alert" className="error">{problem}</p>}
       </div>
       {cart && cart.items.length > 0 && <LiveCart cart={cart} reviewing={asking && fresh} busy={busy} onSet={onSet}
-        onReview={() => say("Show me my order")} />}
+        onReview={() => say(SHOW_ORDER)} />}
       <form className="composer" onSubmit={submit}>
         <input aria-label="Message Genie" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000}
           placeholder={messages.length ? "Something less spicy" : "Spicy veg dinner under ₹300"} />

@@ -136,6 +136,7 @@ The website uses these. Send the login cookie or `Authorization: Bearer <token>`
 - Genie is an ordinary MCP client of `/mcp`, with the same 8 tools as Claude or Cursor. It has no private shortcuts.
 - The model does not decide whether the user agreed. `src/agent/gate.ts` does: only a plain yes, straight after an
   order preview and a question about placing it, makes `place_order` available, and code fills in the confirmation id.
+- "Review order" and a plain yes are handled by code without AI, so a cart filled by hand can be ordered even if no model answers.
 - The server keeps the chat history. The browser sends only the new message, so nobody can fake a preview or a yes.
 - Genie can cancel an order only if the user asked for that in one of their last three messages.
 - The app shows order results from the server's answer, not from what the model says happened.

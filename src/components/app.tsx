@@ -2,6 +2,7 @@
 
 import type { UIMessage } from "ai";
 import { useCallback, useEffect, useState } from "react";
+import { SHOW_ORDER } from "@/agent/gate";
 import { api, type Cart, type Order, type User } from "./api";
 import { Browse } from "./browse";
 import { Chat } from "./chat";
@@ -67,7 +68,7 @@ export default function App({ session, onUser, onNewChat, onLogOut }: {
           onSet={(dish_id, quantity) => change({ dish_id, quantity, mode: "set" })} />
       </div>}
       {route.view === "restaurants" && <Restaurants user={user} route={route} cart={cart} busy={genie.busy} onAdd={add}
-        onOrder={() => { window.location.hash = "genie"; genie.say("Show me my order"); }} />}
+        onOrder={() => { window.location.hash = "genie"; genie.say(SHOW_ORDER); }} />}
       {route.view === "orders" && <Orders orders={orders} id={route.id} story={(id) => storyOf(id, genie.messages)} onCancel={cancel} />}
       {route.view === "profile" && <Profile user={user} onLogOut={onLogOut} onSaved={(saved) => { onUser(saved); refresh(); }} />}
     </Shell>

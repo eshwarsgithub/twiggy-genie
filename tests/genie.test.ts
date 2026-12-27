@@ -4,7 +4,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { approvalFor, askedToCancel, isClearYes, pendingApproval } from "@/agent/gate";
+import { approvalFor, askedToCancel, isClearYes, pendingApproval, SHOW_ORDER } from "@/agent/gate";
 import { withFallback } from "@/agent/model";
 import { languageOf } from "@/core/language";
 import { GET as readChat, POST as chat } from "@/app/api/chat/route";
@@ -149,6 +149,32 @@ describe("Genie end to end over MCP", () => {
     await say("Get me lunch", ...orderSteps(cheap().id));
     await say("yes but make it two", { tool: "place_order", input: { confirmation_id: "cnf_x" } }, "Sorry, let me update it.");
     expect(await orderCount()).toBe(before);
+  });
+
+  it("orders a cart filled by hand with the two buttons, without using AI", async () => {
+    const { say } = await newChat();
+    const before = await orderCount();
+    await say("Add something", { tool: "add_to_cart", input: { dish_id: cheap().id } }, "Added.");
+    seen = [];
+    const shown = await say(SHOW_ORDER);
+    expect(shown).toContain("confirmation_id");
+    expect(shown).toContain("Shall I place this order?");
+    expect(await orderCount()).toBe(before);
+    expect(await say("yes")).toContain("order_id");
+    expect(seen).toHaveLength(0);
+    expect(await orderCount()).toBe(before + 1);
+    await say(SHOW_ORDER, "Your cart is empty."); // Nothing to preview, so the model answers.
+  });
+
+  it("shows the order in the language of the chat", async () => {
+    for (const [words, question] of [["Kuch teekha chahiye", "place kar doon?"], ["मुझे कुछ तीखा चाहिए", "ऑर्डर प्लेस कर दूँ?"]] as const) {
+      const { say } = await newChat();
+      const before = await orderCount();
+      await say(words, { tool: "add_to_cart", input: { dish_id: cheap().id } }, "Ok.");
+      expect(await say(SHOW_ORDER)).toContain(question);
+      await say("haan");
+      expect(await orderCount()).toBe(before + 1);
+    }
   });
 
   it("asks a second time above ₹2,000", async () => {

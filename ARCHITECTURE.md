@@ -70,6 +70,7 @@ the chat, so we go further: the `yes-gate` (`src/agent/gate.ts`) accepts only a 
 and only if Genie's last question was about placing the order. "Yes, but make it two" is a change, not a yes. A yes to "Want a drink too?" is not a yes to the order. After a plain yes there is nothing left to decide, so code calls `place_order`
 and writes the reply, with no AI involved (`src/agent/place-by-code.ts`). The model takes over only if the order cannot be
 placed, for example because the preview expired, or if the chat is in a script we have no fixed sentences for.
+"Review order" works the same way: code calls `preview_order`. It used to send words to the model, which sometimes only described the cart, so no order could be approved.
 
 **Two kinds of limit.** A limit the user gives for one order ("under 300") is passed as `max_total` and is hard: the preview is refused above it.
 The usual budget in the profile and the ₹2,000 line are soft: the order can go through, but only with a second confirmation id. That id does not exist

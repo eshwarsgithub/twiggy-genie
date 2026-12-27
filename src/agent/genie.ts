@@ -1,8 +1,8 @@
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { convertToModelMessages, isStepCount, streamText, type UIMessage } from "ai";
 import { mealAt, mealName } from "@/core/meals";
-import { approvalFor, askedToCancel } from "./gate";
-import { chatLanguage, placeByCode } from "./place-by-code";
+import { approvalFor, askedToCancel, SHOW_ORDER } from "./gate";
+import { answerByCode, chatLanguage } from "./place-by-code";
 import { toolsForTurn, type McpConnection } from "./tools";
 
 const MAX_STEPS = 10;
@@ -69,13 +69,16 @@ export async function runGenie(options: {
   const approval = approvalFor(history, userText);
   const cart = await mcp.call("view_cart");
   const language = codeCanPlace(history, userText);
+  // "Review order" always leads to a preview. With an empty cart there is nothing to show, so the model answers.
+  const reviewing = userText === SHOW_ORDER && ((cart as { items?: unknown[] }).items?.length ?? 0) > 0;
   const all = [...history, message];
   const shown = recent(all);
   // Older replies are left out to save cost, but what the user asked for is kept, so an early "no mushrooms" is not forgotten.
   const earlier = saidBy(all.slice(0, all.length - shown.length)).slice(-15).map((text) => text.slice(0, 200));
 
   return streamText({
-    model: language ? placeByCode(model, language) : model,
+    model: language ? answerByCode(model, language, "place_order")
+      : reviewing ? answerByCode(model, chatLanguage(history) ?? "english", "preview_order") : model,
     instructions: instructions(profile, cart, approval !== null, earlier),
     messages: await convertToModelMessages(shown, { ignoreIncompleteToolCalls: true }),
     tools: toolsForTurn(mcp, approval, askedToCancel(saidBy(all))),
