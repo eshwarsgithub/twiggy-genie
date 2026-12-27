@@ -74,9 +74,9 @@ export function Orders({ orders, id, story, onCancel }: {
           })}
         </ol>
       </section>
+      <Delivery key={current.order_id} order={current} />
       <div className="page split">
         <div>
-          <Delivery key={current.order_id} order={current} />
           {steps.length > 0 && <section>
             <h2>How this order happened</h2>
             <p className="muted">Each step in your chat, and who made the call. “Code” is a fixed rule, not the AI.</p>
