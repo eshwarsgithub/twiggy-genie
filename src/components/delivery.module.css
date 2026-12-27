@@ -1,0 +1,32 @@
+.delivery { overflow: hidden; border-radius: 30px; background: #fff; }
+.scenes { display: grid; background: #ffe7ad; }
+.two { grid-template-columns: 420fr 624fr; }
+.scene, .map { display: block; width: 100%; height: 100%; }
+.scenes:not(.two) { overflow: hidden; }
+.scenes:not(.two) .scene { max-height: 320px; overflow: visible; }
+.delivery p { display: grid; gap: 2px; padding: 16px 24px 20px; }
+.delivery strong { font: 800 27px/1.15 var(--head); color: var(--red); }
+.delivery span { color: var(--muted); }
+.ad { font: 800 15px/1 var(--head); fill: #1d4e89; }
+.small { font: 700 9px/1 var(--head); fill: #2a1208; }
+.route, .done { fill: none; stroke: #c22316; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.done { stroke-linecap: butt; }
+.rider { offset-rotate: 0deg; transition: offset-distance 1s linear; }
+.bob, .pan, .toss, .flame, .steam { animation: bob 1.1s ease-in-out infinite alternate; }
+.pan { animation: bob .55s ease-in-out infinite alternate; }
+.toss { animation: toss 1.1s ease-in-out infinite; }
+.flame { transform-box: fill-box; transform-origin: bottom; animation: flame .35s ease-in-out infinite alternate; }
+.steam { animation: steam 1.8s ease-out infinite; }
+.moving .bob { animation-duration: .3s; }
+.moving .wheel { animation: spin .6s linear infinite; }
+.moving .lane { animation: lane .55s linear infinite; }
+.moving .city { animation: city 14s linear infinite; }
+@keyframes bob { to { transform: translateY(-3px); } }
+@keyframes toss { 50% { transform: translateY(-34px); } }
+@keyframes flame { to { transform: scaleY(1.5); } }
+@keyframes steam { from { opacity: .9; } to { opacity: 0; transform: translateY(-22px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes lane { to { transform: translateX(-60px); } }
+@keyframes city { to { transform: translateX(-420px); } }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .delivery * { animation: none !important; transition: none !important; } }

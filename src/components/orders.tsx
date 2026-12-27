@@ -2,6 +2,7 @@
 
 import { TIMELINE } from "@/core/lifecycle";
 import { itemList, plain, rupees, type Order } from "./api";
+import { Delivery } from "./delivery";
 import { DishArt } from "./dish";
 import type { Step } from "./genie";
 
@@ -75,6 +76,7 @@ export function Orders({ orders, id, story, onCancel }: {
       </section>
       <div className="page split">
         <div>
+          <Delivery key={current.order_id} order={current} />
           {steps.length > 0 && <section>
             <h2>How this order happened</h2>
             <p className="muted">Each step in your chat, and who made the call. “Code” is a fixed rule, not the AI.</p>
